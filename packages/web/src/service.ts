@@ -237,11 +237,18 @@ export async function deleteFriend(userId: string) {
  * Get the last messages and unread number of a group of linkmans
  * @param linkmanIds Linkman ids who need to get the last messages
  */
-export async function getLinkmansLastMessagesV2(linkmanIds: string[]) {
-    const [, linkmanMessages] = await fetch('getLinkmansLastMessagesV2', {
-        linkmans: linkmanIds,
-    }, { toast: false });
-    return linkmanMessages;
+export async function getLinkmansLastMessagesV2(linkmanIds: string[], toast = false) {
+    const token = window.localStorage.getItem('token');
+    const result: Record<string, any> = {};
+    for (let offset = 0; offset < linkmanIds.length; offset += 100) {
+        // eslint-disable-next-line no-await-in-loop
+        const [error, batch] = await fetch('getLinkmansLastMessagesV2', {
+            linkmans: linkmanIds.slice(offset, offset + 100),
+        }, { toast });
+        if (error || !batch || token !== window.localStorage.getItem('token')) return null;
+        Object.assign(result, batch);
+    }
+    return result;
 }
 
 export async function syncLinkmanMessages(data: {

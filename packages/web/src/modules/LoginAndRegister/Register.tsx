@@ -41,7 +41,8 @@ function Register() {
                     getFriendId(friend.from, friend.to._id),
                 ),
             ];
-            const linkmanMessages = await getLinkmansLastMessagesV2(linkmanIds);
+            const linkmanMessages = await getLinkmansLastMessagesV2(linkmanIds, true);
+            if (!linkmanMessages) return;
             Object.values(linkmanMessages).forEach(
                 // @ts-ignore
                 ({ messages }: { messages: Message[] }) => {
