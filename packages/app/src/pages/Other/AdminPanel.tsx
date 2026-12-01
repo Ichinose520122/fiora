@@ -1,10 +1,10 @@
 import HeadwearPicker from './HeadwearPicker';
 import AdminUsers from './AdminUsers';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { ThemedText as Text, ThemedTextInput as TextInput } from '../../components/ThemedText';
 import { useAppTheme, useThemedStyles } from '../../utils/theme';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Platform, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import SafeAreaView from '../../components/ThemeScreen';
 import { Ionicons } from '@expo/vector-icons';
 import { TagParticleType, TagStylePreset } from '../../../../utils/tagStyle';
@@ -92,7 +92,7 @@ export default function AdminPanel({ close }: { close: () => void }) {
     if (!isAdmin) return null;
     return <Modal animationType="slide" onRequestClose={close}><SafeAreaView style={styles.page}>
         <View style={styles.header}><TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" onPress={close} style={styles.back}><Ionicons name="chevron-back" size={22} color={theme.color('#52658e')} /></TouchableOpacity><View style={{ flex: 1 }}><Text style={styles.heading}>管理员面板</Text><Text style={styles.hint}>当前账号：{user?.username}</Text></View>{busy ? <ActivityIndicator color={theme.color('#6377b4')} /> : <TouchableOpacity accessibilityRole="button" onPress={() => { void run(refresh); }} disabled={!connect} style={styles.back}><Ionicons name="refresh-outline" size={22} color={theme.color('#52658e')} /></TouchableOpacity>}</View>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" automaticOffset><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <KeyboardAwareScrollView style={{ flex: 1 }} bottomOffset={20} disableScrollOnKeyboardHide keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
             {!connect && <Text style={styles.error}>连接恢复后可继续管理。</Text>}
             <View style={styles.card}><AdminUsers revision={usersRevision} /></View>
             {!!loadError && <Text style={styles.error}>读取管理状态失败：{loadError}。请点右上角刷新。</Text>}
@@ -129,7 +129,7 @@ export default function AdminPanel({ close }: { close: () => void }) {
             <View style={styles.card}><Text style={styles.title}>封禁 IP</Text><Text style={styles.hint}>当前服务器封禁时长：6 小时</Text><Field label="IP 地址" value={sealIp} onChange={setSealIp} disabled={disabled} />{button('封禁 IP', () => { if (!required(sealIp, 'IP 地址')) return; const target = sealIp.trim(); confirm(`封禁 ${target}？`, '会影响使用该 IP 的所有用户，持续 6 小时。', async () => { if (await request('sealIp', { ip: target })) { setSealIp(''); Toast.success('IP 已封禁'); await refresh(); } }); }, true)}<Text style={styles.label}>当前封禁 IP</Text><Text selectable style={styles.hint}>{seals ? seals.ips.join('\n') || '暂无' : '尚未读取'}</Text></View>
             <View style={styles.card}><Text style={styles.title}>网易云音乐账号</Text><Text style={styles.hint}>管理服务器播放音乐使用的账号，支持验证码和 MUSIC_U 登录。</Text>{button(netease ? '收起网易云登录' : '管理网易云账号', () => setNetease(!netease))}{netease && <MusicAccount />}</View>
             <View style={styles.card}><Text style={styles.title}>Pixiv 账号</Text><Text style={styles.hint}>配置、验证或清除服务器获取图片使用的账号。</Text>{button('管理 Pixiv 账号', () => setPixiv(true))}</View>
-        </ScrollView></KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
         {pixiv && <PixivAccount close={() => setPixiv(false)} />}
     </SafeAreaView></Modal>;
 }

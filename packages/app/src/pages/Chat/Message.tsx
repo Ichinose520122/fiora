@@ -147,7 +147,7 @@ function Message({
                 return <SystemMessage message={message} />;
             }
             case 'watch': {
-                return <WatchMessage roomId={message.to} content={message.content} />;
+                return <WatchMessage roomId={focus} content={message.content} />;
             }
             case 'inviteV2': {
                 return <InviteMessage message={message} isSelf={isSelf} />;

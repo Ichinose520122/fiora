@@ -19,8 +19,8 @@ export default function AdminUsers({ revision = 0 }: { revision?: number }) {
     const version = useRef(0);
     useEffect(() => {
         const request = ++version.current;
-        setResult(undefined); setError('');
-        if (!connect || !isAdmin) { setLoading(false); return; }
+        setError('');
+        if (!connect || !isAdmin) { setResult(undefined); setLoading(false); return; }
         setLoading(true);
         fetch<AdminUsersPage>('getAdminUsers', { keyword: query.keyword, page: query.page }, { toast: false })
             .then(([err, data]) => {
@@ -28,7 +28,11 @@ export default function AdminUsers({ revision = 0 }: { revision?: number }) {
                 setResult(err ? undefined : data || undefined);
                 setError(err || (!data ? '服务器未返回账号列表' : ''));
             })
-            .catch(() => { if (version.current === request) setError('读取失败，请重试'); })
+            .catch(() => {
+                if (version.current !== request) return;
+                setResult(undefined);
+                setError('读取失败，请重试');
+            })
             .finally(() => { if (version.current === request) setLoading(false); });
         return () => { version.current += 1; };
     }, [query, revision, connect, isAdmin, user?._id]);
@@ -40,8 +44,8 @@ export default function AdminUsers({ revision = 0 }: { revision?: number }) {
         <Text style={[styles.title, { color: theme.text }]}>全部账号{result ? ` · ${result.total}` : ''}</Text>
         <Text style={styles.hint}>最近登录包含自动登录和重连，按本机时间显示；暂无记录表示未登录或历史记录缺失。</Text>
         <TextInput accessibilityLabel="搜索用户名" placeholder="搜索用户名" placeholderTextColor={theme.color('#8a95aa')} value={keyword} maxLength={64} onChangeText={setKeyword} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onSubmitEditing={() => { if (!disabled) search(); }} style={[styles.input, { backgroundColor: theme.input, color: theme.text, borderColor: theme.border }]} />
-        <View style={styles.actions}>{button('搜索', search)}{button('刷新', () => setQuery({ ...query, refresh: query.refresh + 1 }))}</View>
-        {loading && <Text style={styles.hint}>正在读取账号…</Text>}
+        <View style={styles.actions}>{button('搜索', search)}{button(loading && result ? '刷新中…' : '刷新', () => setQuery({ ...query, refresh: query.refresh + 1 }))}</View>
+        {loading && !result && <Text style={styles.hint}>正在读取账号…</Text>}
         {!!error && <Text accessibilityRole="alert">{error}</Text>}
         {!connect && <Text style={styles.hint}>连接恢复后自动刷新账号列表</Text>}
         {result?.users.map((account) => <View key={account._id} style={[styles.row, { borderColor: theme.border }]}>
