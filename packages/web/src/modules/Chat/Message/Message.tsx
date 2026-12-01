@@ -237,6 +237,7 @@ class Message extends Component<MessageProps, MessageState> {
                 <ShowUserOrGroupInfoContext.Consumer>
                     {(context) => (
                         <Avatar
+                            title={this.props.username ? `右键 @${this.props.username}` : undefined}
                             className={Style.avatar}
                             userId={this.props.userId}
                             src={avatar}

@@ -2,11 +2,12 @@ import { ThemedTextInput as TextInput, ThemedText as Text } from '../../componen
 import { useAppTheme, useThemedStyles } from '../../utils/theme';
 import { serverUrl } from '../../config';
 import CodeComposer from './CodeComposer';
-import { chatCommands } from '../../../../utils/chatCommands';
+import { insertChatText } from '../../../../utils/insertChatText';
+import { commandSuggestions } from '../../../../utils/chatCommands';
 import { Group } from '../../types/redux';
 import MusicIcon from '../../components/MusicIcon';
 import React, { useRef, useState } from 'react';
-import { StyleSheet, View, TouchableOpacity, Alert } from 'react-native';
+import { StyleSheet, View, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { GlassView } from '../../components/PageContainer';
@@ -27,8 +28,8 @@ import ExpressionPanel from './ExpressionPanel';
 import { useMusic } from '../../modules/Music/MusicSession';
 
 const drafts = new Map<string, string>();
-const commands = chatCommands.map(({ value, description }) => [value, description]);
-export default function Input() {
+export type ComposerHandle = { mention: (username: string) => void };
+export default function Input({ composer }: { composer: React.Ref<ComposerHandle> }) {
     const theme = useAppTheme(); const styles = useThemedStyles(baseStyles);
 
     const keyboardVisible = useKeyboardState(state => state.isVisible);
@@ -40,7 +41,8 @@ export default function Input() {
     const draftKey = `${user?._id}:${focus}`;
     const [message, setMessage] = useState(drafts.get(draftKey) || '');
     const [showExpression, setShowExpression] = useState(false);
-    const [selection, setSelection] = useState({ start: 0, end: 0 });
+    const selection = useRef({ start: message.length, end: message.length });
+    const [insertedCursor, setInsertedCursor] = useState<{ position: number } | null>(null);
     const input = useRef<TextInput>(null);
     const draft = useRef(message);
     const pickingFile = useRef(false);
@@ -130,26 +132,40 @@ export default function Input() {
             if (id && sender === identity.current.userId) action.updateSelfMessage(target, id, { loading: false, failed: true, error: reason } as Message);
         } finally { pickingFile.current = false; }
     }
-    function insertExpression(name: string) {
-        const value = `#(${name})`;
-        change(message.slice(0, selection.start) + value + message.slice(selection.end));
-        setSelection({ start: selection.start + value.length, end: selection.start + value.length });
+    function insert(value: string) {
+        const next = insertChatText(draft.current, selection.current.start, selection.current.end, value);
+        if (!next) {
+            Toast.warning('消息最多可输入 2048 个字符');
+            return;
+        }
+        change(next.value);
+        selection.current = { start: next.cursor, end: next.cursor };
+        setInsertedCursor({ position: next.cursor });
     }
-    const hints = message && /^[/-]/.test(message) ? commands.filter(([cmd]) => cmd.startsWith(message.toLowerCase()) && cmd !== message).slice(0, 4) : [];
+    React.useLayoutEffect(() => {
+        if (insertedCursor) input.current?.setSelection(insertedCursor.position, insertedCursor.position);
+    }, [insertedCursor]);
+    React.useImperativeHandle(composer, () => ({
+        mention(username: string) {
+            insert(`@${username} `);
+            input.current?.focus();
+        },
+    }));
+    const hints = commandSuggestions(message.toLowerCase());
     const mention = /(?:^|\s)@([^\s@]*)$/.exec(message);
     const members = (linkmans.find((room) => room._id === focus) as Group)?.members || [];
     return <SafeAreaView edges={keyboardVisible ? ['left', 'right'] : ['bottom', 'left', 'right']} style={[styles.container, { backgroundColor: theme.navigation, borderColor: theme.border }]}>
         {mention && <View style={styles.hints}>{members.filter(m => m.user._id !== user?._id && m.user.username.startsWith(mention[1])).slice(0, 5).map(m => <TouchableOpacity key={m._id} onPress={() => { change(message.slice(0, message.lastIndexOf('@')) + '@' + m.user.username + ' '); input.current?.focus(); }} style={{ padding: 10 }}><Text style={{ color: theme.text }}>@{m.user.username}</Text></TouchableOpacity>)}</View>}
         {showCode && <CodeComposer close={() => setShowCode(false)} send={(value) => { setShowCode(false); void send(local('code', value), 'code', value); }} />}
-        {!!hints.length && <GlassView intensity={35} tint={theme.dark ? "dark" : "light"} style={styles.hints}>{hints.map(([cmd, help]) => <TouchableOpacity key={cmd} onPress={() => { change(cmd); input.current?.focus(); }} style={{ padding: 8 }}><Text style={{ color: theme.text }}><Text style={{ fontWeight: '600' }}>{cmd}</Text>  {help}</Text></TouchableOpacity>)}</GlassView>}
+        {!!hints.length && <GlassView intensity={35} tint={theme.dark ? "dark" : "light"} style={styles.hints}><ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 150 }}>{hints.map(({ value: cmd, description: help }) => <TouchableOpacity key={cmd} onPress={() => { change(cmd); input.current?.focus(); }} style={{ padding: 8 }}><Text style={{ color: theme.text }}><Text style={{ fontWeight: '600' }}>{cmd}</Text>  {help}</Text></TouchableOpacity>)}</ScrollView></GlassView>}
         {isLogin ? <>
-            <View style={{ flexDirection: 'row', padding: 8 }}><TextInput ref={input} value={message} onChangeText={change} onSubmitEditing={submit} onSelectionChange={(e) => setSelection(e.nativeEvent.selection)} selectionColor={theme.accent} keyboardAppearance={theme.dark ? "dark" : "light"} style={[styles.input, { backgroundColor: theme.input, color: theme.text, borderWidth: 1, borderColor: theme.border }]}  autoCapitalize="none" autoCorrect={false} returnKeyType="send" submitBehavior="submit" maxLength={2048} onFocus={() => { setShowExpression(false); }} /><TouchableOpacity accessibilityLabel="发送消息" onPress={submit} style={{ padding: 11, marginLeft: 8, backgroundColor: theme.accent, borderRadius: 15 }}><Ionicons name="send" size={21} color={theme.onAccent} /></TouchableOpacity></View>
+            <View style={{ flexDirection: 'row', padding: 8 }}><TextInput ref={input} value={message} onChangeText={change} onSubmitEditing={submit} onSelectionChange={(e) => { selection.current = e.nativeEvent.selection; }} selectionColor={theme.accent} keyboardAppearance={theme.dark ? "dark" : "light"} style={[styles.input, { backgroundColor: theme.input, color: theme.text, borderWidth: 1, borderColor: theme.border }]}  autoCapitalize="none" autoCorrect={false} returnKeyType="send" submitBehavior="submit" maxLength={2048} onFocus={() => { setShowExpression(false); }} /><TouchableOpacity accessibilityLabel="发送消息" onPress={submit} style={{ padding: 11, marginLeft: 8, backgroundColor: theme.accent, borderRadius: 15 }}><Ionicons name="send" size={21} color={theme.onAccent} /></TouchableOpacity></View>
             <View style={styles.tools}>{([
                 ['musical-notes-outline', () => music.open()],
                 ['happy-outline', () => { input.current?.blur(); setShowExpression(!showExpression); }],
                 ['image-outline', () => pick(false)], ['camera-outline', () => pick(true)], ['attach-outline', pickFile], ['code-slash-outline', () => setShowCode(true)],
             ] as const).map(([icon, press]) => <TouchableOpacity key={icon} accessibilityLabel={icon} onPress={press} style={{ padding: 9, flex: 1, alignItems: 'center' }}>{icon === 'musical-notes-outline' ? <MusicIcon size={25} /> : <Ionicons name={icon} size={23} color={theme.color('#7b8dad')} />}</TouchableOpacity>)}</View>
-            {showExpression && <ExpressionPanel insert={insertExpression} send={sendExpression} />}
+            {showExpression && <ExpressionPanel insert={(name) => insert(`#(${name})`)} send={sendExpression} />}
         </> : <TouchableOpacity onPress={() => Actions.login()} style={{ padding: 16 }}><Text style={{ color: theme.text }}>登录 / 注册，参与聊天</Text></TouchableOpacity>}
     </SafeAreaView>;
 }

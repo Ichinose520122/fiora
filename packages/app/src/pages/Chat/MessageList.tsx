@@ -21,11 +21,12 @@ import { isAndroid, isiOS } from '../../utils/platform';
 import { referer } from '../../utils/constant';
 
 type Props = {
+    onMention?: (username: string) => void;
     $scrollView: React.RefObject<ScrollView | null>;
 };
 
 
-function MessageList({ $scrollView }: Props) {
+function MessageList({ $scrollView, onMention }: Props) {
     const scrollState = useRef({ prevContentHeight: 0, firstMessageId: '', shouldScroll: true, isFirstTimeFetchHistory: true }).current;
     const scrollOffset = useRef(0);
     const pendingOwnScroll = useRef(false);
@@ -214,6 +215,7 @@ function MessageList({ $scrollView }: Props) {
             <Message
                 key={message._id}
                 message={message}
+                onMention={onMention}
                 isSelf={self === message.from._id}
                 shouldScroll={false}
                 scrollToEnd={scrollToEnd}

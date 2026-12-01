@@ -35,6 +35,7 @@ import action from '../../state/action';
 
 
 type Props = {
+    onMention?: (username: string) => void;
     message: MessageType;
     isSelf: boolean;
     shouldScroll: boolean;
@@ -44,6 +45,7 @@ type Props = {
 
 function Message({
     message,
+    onMention,
     isSelf,
     shouldScroll,
     scrollToEnd,
@@ -57,6 +59,7 @@ function Message({
     const self = useSelfId();
     const focus = useFocus();
 
+    const mention = onMention && message.from.username ? () => onMention(message.from.username) : undefined;
     const couldDelete =
         message.type !== 'system' && (isAdmin || message.from._id === self);
 
@@ -166,17 +169,15 @@ function Message({
 
     return (
         <View style={[styles.container, isSelf && styles.containerSelf]}>
-            {isSelf ? (
+            <TouchableOpacity onPress={handleClickAvatar} onLongPress={mention}
+                accessibilityLabel={message.from.username} accessibilityHint={mention ? '长按可在输入框中提及此人' : undefined}>
                 <Avatar userId={message.from._id} src={message.from.avatar} size={38} />
-            ) : (
-                <TouchableOpacity onPress={handleClickAvatar}>
-                    <Avatar userId={message.from._id} src={message.from.avatar} size={38} />
-                </TouchableOpacity>
-            )}
+            </TouchableOpacity>
             <View style={[styles.info, { maxWidth: width - 110 }, isSelf && styles.infoSelf]}>
                 <View style={[styles.nickTime, isSelf && styles.nickTimeSelf]}>
                     {!!message.from.tag && <UserTag text={message.from.tag} tagStyle={message.from.tagStyle} />}
                     <Text
+                        onLongPress={mention}
                         style={[
                             styles.nick,
                             isSelf ? styles.nickSelf : styles.nickOther,

@@ -15,6 +15,7 @@ type Props = {
     size?: number;
     /** 额外类名 */
     className?: string;
+    title?: string;
     /** 点击事件 */
     onClick?: () => void;
     onContextMenu?: (e: React.MouseEvent) => void;
@@ -27,6 +28,7 @@ function Avatar({
     userId, decoration, headwear,
     size = 60,
     className = '',
+    title,
     onClick,
     onContextMenu,
     onMouseEnter,
@@ -58,7 +60,7 @@ function Avatar({
     }, [src, size]);
 
     return (
-        <span className={className} style={{ width: size, height: size, position: 'relative', display: 'inline-flex', flexShrink: 0, overflow: 'visible', verticalAlign: 'middle' }} onClick={onClick} onContextMenu={onContextMenu} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}><img
+        <span title={title} className={className} style={{ width: size, height: size, position: 'relative', display: 'inline-flex', flexShrink: 0, overflow: 'visible', verticalAlign: 'middle' }} onClick={onClick} onContextMenu={onContextMenu} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}><img
             style={{ width: size, height: size, borderRadius: size / 2 }}
             src={url}
             alt=""

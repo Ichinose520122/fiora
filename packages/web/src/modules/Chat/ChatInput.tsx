@@ -1,3 +1,4 @@
+import { insertChatText } from '@fiora/utils/insertChatText';
 import store from '../../state/store';
 import { runPendingMessage } from '../../utils/pendingSend';
 import React, { useState, useRef, useEffect } from 'react';
@@ -160,25 +161,21 @@ function ChatInput() {
      * @param value 要插入的文本
      */
     function insertAtCursor(value: string) {
-        const input = $input.current as unknown as HTMLInputElement;
-        if (input.selectionStart || input.selectionStart === 0) {
-            const startPos = input.selectionStart;
-            const endPos = input.selectionEnd;
-            const restoreTop = input.scrollTop;
-            input.value =
-                input.value.substring(0, startPos) +
-                value +
-                input.value.substring(endPos as number, input.value.length);
-            if (restoreTop > 0) {
-                input.scrollTop = restoreTop;
-            }
-            input.focus();
-            input.selectionStart = startPos + value.length;
-            input.selectionEnd = startPos + value.length;
-        } else {
-            input.value += value;
-            input.focus();
+        const input = $input.current;
+        if (!input) return;
+        const start = input.selectionStart ?? input.value.length;
+        const next = insertChatText(input.value, start, input.selectionEnd ?? start, value);
+        if (!next) {
+            Message.warning('消息最多可输入 2048 个字符');
+            return;
         }
+        input.value = next.value;
+        input.focus();
+        input.setSelectionRange(next.cursor, next.cursor);
+        setCommandText(next.value);
+        setCommandIndex(0);
+        setCommandHidden(false);
+        setAt({ enable: false, content: '' });
     }
 
     function handleSelectExpression(expression: string) {

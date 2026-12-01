@@ -11,7 +11,7 @@ import { Actions } from '../../navigation';
 import MessageList from './MessageList';
 import MusicPlayer from '../../modules/Music/MusicPlayer';
 import MusicPanel from '../../modules/Music/MusicPanel';
-import Input from './Input';
+import Input, { ComposerHandle } from './Input';
 import PageContainer from '../../components/PageContainer';
 import { Friend, Group, Linkman } from '../../types/redux';
 import {
@@ -36,6 +36,8 @@ export default function Chat() {
     return <ChatContent />;
 }
 function ChatContent() {
+    const composer = useRef<ComposerHandle>(null);
+    const mention = React.useCallback((username: string) => composer.current?.mention(username), []);
     const history = useRef({ acknowledged: '', busy: false });
     const isLogin = useIsLogin();
     const self = useSelfId();
@@ -109,8 +111,8 @@ function ChatContent() {
                 automaticOffset
             >
                 <MusicPlayer />
-                <MessageList key={`${self}:${focus}`} $scrollView={$messageList} />
-                <Input key={`${self}:${focus}`} />
+                <MessageList key={`${self}:${focus}`} $scrollView={$messageList} onMention={isLogin ? mention : undefined} />
+                <Input composer={composer} key={`${self}:${focus}`} />
                 <MusicPanel />
             </KeyboardAvoidingView>
         </PageContainer>
