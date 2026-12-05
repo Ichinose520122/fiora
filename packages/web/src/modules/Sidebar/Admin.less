@@ -16,6 +16,7 @@
     [hidden] { display: none !important; * { animation-play-state: paused !important; } }
 }
 .layout { display: flex; flex-direction: column; max-height: 74vh; }
+.cipherControl { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; }
 .navigation { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); flex-shrink: 0; gap: 4px; padding: 10px 14px; border-bottom: 1px solid rgba(97,124,120,.12); }
 .navItem { border: 0; border-radius: 7px; background: transparent; display: flex; justify-content: center; align-items: center; gap: 7px; padding: 10px 5px; color: #667b7e; font-size: 13px; transition: background .18s; svg { width: 17px; height: 17px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; } &:hover { background: var(--primary-color-0_5); } &[aria-current='page'] { background: var(--primary-color-1); color: #324f4c; svg { color: var(--primary-color-10); } } }
 .workspace { overflow-y: auto; min-width: 0; min-height: 0; overscroll-behavior: contain; padding: 12px 18px 18px; scrollbar-width: thin; }

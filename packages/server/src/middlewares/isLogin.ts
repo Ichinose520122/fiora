@@ -12,6 +12,7 @@ export default function isLogin(socket: Socket) {
         'login',
         'loginByToken',
         'connectionHealth',
+        'getUiCipher',
     ]);
     return async ([event, , cb]: MiddlewareArgs, next: MiddlewareNext) => {
         if (socket.data.sessionExpired) {

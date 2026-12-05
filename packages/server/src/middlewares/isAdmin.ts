@@ -19,6 +19,7 @@ export default function isAdmin(socket: Socket) {
         'toggleSendMessage',
         'toggleNewUserSendMessage',
         'getSystemConfig',
+        'setUiCipher',
         'createUser',
         'getAdminUsers',
         'getBotConfig',

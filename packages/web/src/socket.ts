@@ -38,6 +38,23 @@ const options = {
 };
 const socket = IO(config.server, options);
 
+let appearanceVersion = 0;
+function applyUiCipher(setting: { enabled: boolean }) {
+    if (typeof setting?.enabled === 'boolean') {
+        document.documentElement.dataset.uiCipher = String(setting.enabled);
+    }
+}
+socket.on('uiCipherChanged', (setting: { enabled: boolean }) => {
+    appearanceVersion += 1;
+    applyUiCipher(setting);
+});
+socket.on('connect', () => {
+    const version = ++appearanceVersion;
+    socket.emit('getUiCipher', {}, (setting: { enabled: boolean }) => {
+        if (socket.connected && version === appearanceVersion) applyUiCipher(setting);
+    });
+});
+
 function reconnectIfNeeded() {
     if (socket.disconnected && navigator.onLine !== false) {
         socket.connect();

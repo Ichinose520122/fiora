@@ -20,6 +20,7 @@ import {
     toggleSendMessage,
     toggleNewUserSendMessage,
     getSystemConfig,
+    setUiCipher,
     createUser,
 } from '../../service';
 
@@ -216,6 +217,13 @@ function Admin(props: AdminProps) {
 
     return <Dialog className={Style.admin} visible={visible} title="管理员控制台" onClose={onClose}>
         <div className={Style.layout}>
+            <div className={Style.cipherControl} data-cipher-control="">
+                <strong>UI 加密</strong>
+                <button type="button" className={Style.button} disabled={busy} onClick={() => void run(() => setUiCipher(document.documentElement.dataset.uiCipher !== 'true'))}>
+                    <span data-cipher-enable="">开启全站乱码</span>
+                    <span data-cipher-disable="">恢复正常文字</span>
+                </button>
+            </div>
             <nav className={Style.navigation} aria-label="管理功能">
                 {sections.map((item) => <button type="button" key={item.id} className={Style.navItem} aria-current={section === item.id ? 'page' : undefined} aria-controls={'admin-panel-' + item.id} onClick={() => setSection(item.id)}>
                     <svg aria-hidden="true" viewBox="0 0 24 24"><path d={item.path} /></svg><span>{item.title}</span>

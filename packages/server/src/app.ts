@@ -24,6 +24,7 @@ import * as userRoutes from './routes/user';
 import * as adminUserRoutes from './routes/adminUsers';
 import * as groupRoutes from './routes/group';
 import * as messageRoutes from './routes/message';
+import uiCipherRoutes from './routes/uiCipher';
 import * as systemRoutes from './routes/system';
 import * as notificationRoutes from './routes/notification';
 import * as historyRoutes from './routes/history';
@@ -140,6 +141,7 @@ const routes = {
     ...groupRoutes,
     ...messageRoutes,
     ...systemRoutes,
+    ...uiCipherRoutes(io),
     ...notificationRoutes,
     ...historyRoutes,
     ...musicRoutes,

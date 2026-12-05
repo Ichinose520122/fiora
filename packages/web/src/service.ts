@@ -410,6 +410,10 @@ export async function getSealList() {
     return sealList;
 }
 
+export async function setUiCipher(enabled: boolean) {
+    return fetch('setUiCipher', { enabled });
+}
+
 export async function getSystemConfig() {
     const [, systemConfig] = await fetch('getSystemConfig');
     return systemConfig;

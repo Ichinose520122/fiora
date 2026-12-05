@@ -5,7 +5,20 @@
     src: url('~@fiora/assets/fonts/font.woff');
 }
 
+@font-face {
+    font-family: 'Fiora Cipher';
+    src: url('~@fiora/assets/fonts/ui-cipher.woff2') format('woff2');
+}
+
 :global {
+    [data-cipher-disable] { display: none; }
+    html[data-ui-cipher='true'] {
+        body, body *:not(.iconfont) { font-family: 'Fiora Cipher', sans-serif !important; }
+        body [data-cipher-control], body [data-cipher-control] * { font-family: sans-serif !important; }
+        [data-cipher-enable] { display: none; }
+        [data-cipher-disable] { display: inline; }
+    }
+
     * {
         user-select: none;
     }
