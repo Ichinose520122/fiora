@@ -74,6 +74,7 @@ jobs:
           docker run --rm --env NODE_ENV=test --workdir /usr/app/fiora --entrypoint node \
             -v "$PWD/jest.config.js:/usr/app/fiora/jest.config.js:ro" \
             -v "$PWD/jest.setup.js:/usr/app/fiora/jest.setup.js:ro" \
+            -v "$PWD/jest.transformer.js:/usr/app/fiora/jest.transformer.js:ro" \
             -v "$PWD/packages/server/test:/usr/app/fiora/packages/server/test:ro" \
             -v "$PWD/packages/web/test:/usr/app/fiora/packages/web/test:ro" \
             "$FIORA_IMAGE" node_modules/jest/bin/jest.js --runInBand --coverage=false --runTestsByPath \
