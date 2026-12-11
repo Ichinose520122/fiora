@@ -11,6 +11,7 @@ import setCssVariable from './utils/setCssVariable';
 import App from './App';
 import store from './state/store';
 import getData from './localStorage';
+import { SiteBrandingProvider } from './siteBranding';
 
 // 注册 Service Worker
 if (window.location.protocol === 'https:' && 'serviceWorker' in navigator) {
@@ -54,7 +55,7 @@ if (
 
 if (window.location.pathname !== '/') {
     const { pathname } = window.location;
-    window.history.pushState({}, '林檎的小洛克休息室', '/');
+    window.history.pushState({}, '', '/');
     if (pathname.startsWith('/invite/group/')) {
         const groupId = pathname.replace(`/invite/group/`, '');
         window.sessionStorage.setItem('inviteGroupId', groupId);
@@ -63,7 +64,7 @@ if (window.location.pathname !== '/') {
 
 ReactDom.render(
     <Provider store={store}>
-        <App />
+        <SiteBrandingProvider><App /></SiteBrandingProvider>
     </Provider>,
     document.getElementById('app'),
 );

@@ -25,6 +25,7 @@ import * as adminUserRoutes from './routes/adminUsers';
 import * as groupRoutes from './routes/group';
 import * as messageRoutes from './routes/message';
 import uiCipherRoutes from './routes/uiCipher';
+import siteBrandingRoutes from './routes/siteBranding';
 import * as systemRoutes from './routes/system';
 import * as notificationRoutes from './routes/notification';
 import * as historyRoutes from './routes/history';
@@ -39,6 +40,7 @@ import watchChat from './watch/chat';
 import { installMusic } from './music/service';
 import musicFiles from './music/files';
 import registerRoutes from './middlewares/registerRoutes';
+import siteBrandingPages from './utils/siteBrandingPages';
 import ensureQQExpressionCache, {
     qqExpressionCacheRoot,
 } from './utils/qqExpressionCache';
@@ -85,22 +87,7 @@ app.use(async (ctx, next) => {
 app.use(musicFiles);
 app.use(imageUpload);
 
-// serve index.html
-app.use(async (ctx, next) => {
-    if (
-        /\/invite\/group\/[\w\d]+/.test(ctx.request.url) ||
-        !/(\.)|(\/invite\/group\/[\w\d]+)/.test(ctx.request.url)
-    ) {
-        ctx.set('Cache-Control', 'no-cache');
-        await koaSend(ctx, 'index.html', {
-            root: path.join(__dirname, '../public'),
-            maxage: 0,
-            gzip: true,
-        });
-    } else {
-        await next();
-    }
-});
+app.use(siteBrandingPages(path.join(__dirname, '../public')));
 
 // serve public static files
 app.use(
@@ -142,6 +129,7 @@ const routes = {
     ...messageRoutes,
     ...systemRoutes,
     ...uiCipherRoutes(io),
+    ...siteBrandingRoutes(io),
     ...notificationRoutes,
     ...historyRoutes,
     ...musicRoutes,

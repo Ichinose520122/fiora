@@ -12,9 +12,11 @@ import { login, getLinkmansLastMessagesV2 } from '../../service';
 import { initOSS } from '../../utils/uploadFile';
 import { Message } from '../../state/reducer';
 import { ActionTypes } from '../../state/action';
+import { useSiteBranding } from '../../siteBranding';
 
-/** 洛克王国账号登录 */
+/** 聊天账号登录 */
 function Login() {
+    const branding = useSiteBranding();
     const action = useAction();
     const dispatch = useDispatch();
     const [username, setUsername] = useState('');
@@ -57,16 +59,16 @@ function Login() {
 
     return (
         <div className={Style.loginRegister}>
-            <h2 className={Style.heading}>欢迎回到小洛克休息室</h2>
+            <h2 className={Style.heading}>欢迎回到{branding.shortName}</h2>
             <p className={Style.description}>账号可以邀请码注册哦~</p>
-            <h3 className={Style.title}>洛克王国 ID</h3>
+            <h3 className={Style.title}>{branding.accountLabel}</h3>
             <Input
                 className={Style.input}
                 value={username}
                 onChange={setUsername}
                 onEnter={handleLogin}
             />
-            <h3 className={Style.title}>学号</h3>
+            <h3 className={Style.title}>{branding.passwordLabel}</h3>
             <Input
                 className={Style.input}
                 type="password"
@@ -79,7 +81,7 @@ function Login() {
                 onClick={handleLogin}
                 type="button"
             >
-                进入休息室
+                登录
             </button>
         </div>
     );

@@ -13,6 +13,7 @@ export default function isLogin(socket: Socket) {
         'loginByToken',
         'connectionHealth',
         'getUiCipher',
+        'getSiteBranding',
     ]);
     return async ([event, , cb]: MiddlewareArgs, next: MiddlewareNext) => {
         if (socket.data.sessionExpired) {

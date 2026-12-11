@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 import { Alert, StyleSheet } from 'react-native';
 import { Form, Label, Button, View } from '../../components/NativeUI';
 import { Actions } from '../../navigation';
+import useSiteBranding from '../../hooks/useSiteBranding';
 
 import PageContainer from '../../components/PageContainer';
 
@@ -23,6 +24,7 @@ export default function Base({
     invite = false,
 }: Props) {
     const theme = useAppTheme(); const styles = useThemedStyles(baseStyles);
+    const branding = useSiteBranding();
 
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
@@ -36,7 +38,7 @@ export default function Base({
     async function handlePress() {
         if (submitting.current) return;
         if (!username.trim() || !password || (invite && !inviteCode.trim())) {
-            Alert.alert('请填写用户名、密码及所需邀请码'); return;
+            Alert.alert(`请填写${branding.accountLabel}和${branding.passwordLabel}${invite ? '及邀请码' : ''}`); return;
         }
         $username.current!.blur();
         $password.current!.blur();
@@ -57,7 +59,8 @@ export default function Base({
         <PageContainer>
             <View style={styles.container}>
                 <Form style={{ backgroundColor: theme.surface, padding: 20, borderRadius: 22, borderWidth: 1, borderColor: theme.border }}>
-                    <Label style={styles.label}>用户名</Label>
+                    <Text style={styles.heading}>{invite ? '加入' : '欢迎回到'}{branding.shortName}</Text>
+                    <Label style={styles.label}>{branding.accountLabel}</Label>
                     <TextInput
                         style={[styles.input, { color: theme.text, backgroundColor: theme.input, borderColor: theme.border }]}
                         // @ts-ignore
@@ -67,7 +70,7 @@ export default function Base({
                         autoCapitalize="none"
                         autoComplete="username"
                     />
-                    <Label style={styles.label}>密码</Label>
+                    <Label style={styles.label}>{branding.passwordLabel}</Label>
                     <TextInput
                         style={[styles.input]}
                         // @ts-ignore
@@ -116,6 +119,11 @@ const baseStyles = StyleSheet.create({
     signupText: {
         color: '#2a7bf6',
         fontSize: 14,
+    },
+    heading: {
+        marginBottom: 16,
+        fontSize: 19,
+        fontWeight: '600',
     },
     label: {
         marginBottom: 8,

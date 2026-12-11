@@ -11,9 +11,11 @@ import { register, getLinkmansLastMessagesV2 } from '../../service';
 import { initOSS } from '../../utils/uploadFile';
 import { Message } from '../../state/reducer';
 import { ActionTypes } from '../../state/action';
+import { useSiteBranding } from '../../siteBranding';
 
 /** 邀请码注册 */
 function Register() {
+    const branding = useSiteBranding();
     const action = useAction();
     const dispatch = useDispatch();
     const [username, setUsername] = useState('');
@@ -58,16 +60,16 @@ function Register() {
 
     return (
         <div className={`${Style.loginRegister} ${Style.register}`}>
-            <h2 className={Style.heading}>加入小洛克休息室</h2>
-            <p className={Style.description}>使用林檎分享的通用邀请码</p>
-            <h3 className={Style.title}>洛克王国 ID</h3>
+            <h2 className={Style.heading}>加入{branding.shortName}</h2>
+            <p className={Style.description}>请填写管理员提供的邀请码</p>
+            <h3 className={Style.title}>{branding.accountLabel}</h3>
             <Input
                 className={Style.input}
                 value={username}
                 onChange={setUsername}
                 onEnter={handleRegister}
             />
-            <h3 className={Style.title}>学号</h3>
+            <h3 className={Style.title}>{branding.passwordLabel}</h3>
             <Input
                 className={Style.input}
                 type="password"
@@ -88,7 +90,7 @@ function Register() {
                 onClick={handleRegister}
                 type="button"
             >
-                注册并进入休息室
+                注册并登录
             </button>
         </div>
     );

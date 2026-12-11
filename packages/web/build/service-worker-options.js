@@ -3,6 +3,7 @@ module.exports = {
     clientsClaim: true,
     skipWaiting: true,
     cleanupOutdatedCaches: true,
+    exclude: [/\.map$/, /^manifest.*\.js$/, /(?:^|\/)index\.html$/],
     runtimeCaching: [{
         urlPattern: ({ request, url, sameOrigin }) => sameOrigin
             && request.destination === 'image'

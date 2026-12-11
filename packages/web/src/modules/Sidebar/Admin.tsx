@@ -1,6 +1,8 @@
 import HeadwearPicker from './HeadwearPicker';
 import AdminUsers from './AdminUsers';
 import BotAccess from './BotAccess';
+import SiteBrandingSettings from './SiteBrandingSettings';
+import { useSiteBranding } from '../../siteBranding';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { TagParticleType, TagStylePreset } from '@fiora/utils/tagStyle';
@@ -28,6 +30,7 @@ const sections = [
     { id: 'moderation', title: '发言管理', description: '发言开关与封禁名单', path: 'M4 5h16v11H9l-5 4ZM8 9h8M8 12h5' },
     { id: 'accounts', title: '用户账号', description: '账号列表、登录记录与密码管理', path: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2' },
     { id: 'appearance', title: '用户装扮', description: '头像头饰与个性标签', path: 'M12 3l2.7 5.5L21 9.4l-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.4l6.3-.9Z' },
+    { id: 'branding', title: '站点文案', description: '站点名称、简介、成员称呼与账号字段', path: 'M4 5h16M12 5v14m-4 0h8M4 5v3m16-3v3' },
     { id: 'platform', title: '平台账号', description: '网易云与 Pixiv 登录', path: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2' },
     { id: 'bot', title: '机器人接入', description: '机器人账号、消息权限与 API Key', path: 'M12 3v3M9 3h6M5 8h14v12H5ZM2 12v4M22 12v4M8 12h1M15 12h1M9 17h6' },
 ] as const;
@@ -55,6 +58,7 @@ interface AdminProps {
 
 function Admin(props: AdminProps) {
     const { visible, onClose } = props;
+    const branding = useSiteBranding();
     const [section, setSection] = useState<Section>('moderation');
     const [busy, setBusy] = useState(false);
     const [usersRevision, setUsersRevision] = useState(0);
@@ -255,9 +259,9 @@ function Admin(props: AdminProps) {
                     <section className={Style.panel} id="admin-panel-accounts" aria-label="用户账号" hidden={section !== 'accounts'}>
                         <div className={Style.card}>{visible && section === 'accounts' && <AdminUsers revision={usersRevision} />}</div>
                         <div className={Style.twoColumns}>
-                            <div className={Style.card}><h3>创建小洛克账号</h3><p className={Style.description}>使用洛克王国 ID 开通聊天室账号。</p>
-                                <label className={Style.field}>洛克王国 ID<Input value={newUserId} onChange={setNewUserId} placeholder="洛克王国 ID" /></label>
-                                <label className={Style.field}>学号 · 初始密码<Input type="password" value={newUserStudentId} onChange={setNewUserStudentId} placeholder="填写学号" onEnter={() => void run(handleCreateUser)} /></label>
+                            <div className={Style.card}><h3>创建{branding.memberLabel}账号</h3><p className={Style.description}>为成员开通聊天室账号。</p>
+                                <label className={Style.field}>{branding.accountLabel}<Input value={newUserId} onChange={setNewUserId} placeholder={branding.accountLabel} /></label>
+                                <label className={Style.field}>{branding.passwordLabel} · 初始密码<Input type="password" value={newUserStudentId} onChange={setNewUserStudentId} placeholder={`填写${branding.passwordLabel}`} onEnter={() => void run(handleCreateUser)} /></label>
                                 <div className={Style.actions}>{actionButton('创建账号', handleCreateUser)}</div>
                             </div>
                             <div className={Style.card}><h3>重置用户密码</h3><p className={Style.description}>填写自定义新密码，重置后原密码及已登录会话将失效。</p>
@@ -281,6 +285,9 @@ function Admin(props: AdminProps) {
                             <div className={Style.tagPreview}><span>实时预览</span><UserTag text={tag.trim() || '炫彩标签'} tagStyle={{ preset: tagPreset, particle: tagParticle, colors: tagColors.slice(0, getTagColorCount(tagPreset)) }} fallbackColor="#5b8ff9" /></div>
                             <div className={Style.actions}>{actionButton('保存用户标签', handleSetTag)}</div>
                         </div>
+                    </section>
+                    <section className={Style.panel} id="admin-panel-branding" aria-label="站点文案" hidden={section !== 'branding'}>
+                        {visible && section === 'branding' && <div className={Style.card}><SiteBrandingSettings /></div>}
                     </section>
                     <section className={Style.panel} id="admin-panel-platform" aria-label="平台账号" hidden={section !== 'platform'}>
                         <div className={Style.card}><div className={Style.cardTitle}><h3>网易云音乐</h3><span className={Style.badge}>一起听歌</span></div><div className={Style.accountContent}>{visible && <MusicAccount />}</div></div>

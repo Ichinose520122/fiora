@@ -17,7 +17,7 @@
 }
 .layout { display: flex; flex-direction: column; max-height: 74vh; }
 .cipherControl { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; }
-.navigation { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); flex-shrink: 0; gap: 4px; padding: 10px 14px; border-bottom: 1px solid rgba(97,124,120,.12); }
+.navigation { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); flex-shrink: 0; gap: 4px; padding: 10px 14px; border-bottom: 1px solid rgba(97,124,120,.12); }
 .navItem { border: 0; border-radius: 7px; background: transparent; display: flex; justify-content: center; align-items: center; gap: 7px; padding: 10px 5px; color: #667b7e; font-size: 13px; transition: background .18s; svg { width: 17px; height: 17px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; } &:hover { background: var(--primary-color-0_5); } &[aria-current='page'] { background: var(--primary-color-1); color: #324f4c; svg { color: var(--primary-color-10); } } }
 .workspace { overflow-y: auto; min-width: 0; min-height: 0; overscroll-behavior: contain; padding: 12px 18px 18px; scrollbar-width: thin; }
 .pageHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; p { margin: 0; font-size: 12px; color: #819094; } }
@@ -40,6 +40,7 @@
 .empty { font-size: 11px; color: #a1adae; margin: 4px 0 0; }
 .result { display: grid; gap: 9px; margin-top: 18px; padding: 14px; border-radius: 12px; background: var(--primary-color-0_5); font-size: 12px; code { user-select: text; font-size: 18px; overflow-wrap: anywhere; color: #365b53; } small { color: #7e9390; line-height: 1.7; } }
 .tagPreview { display: flex; align-items: center; gap: 24px; min-height: 72px; margin-top: 16px; padding: 18px; border: 1px dashed #dce6e3; border-radius: 14px; background: var(--primary-color-0_5); overflow: visible; > span:first-child { color: #8b9b9a; font-size: 11px; flex-shrink: 0; } }
+.brandingPreview { display: grid; gap: 7px; margin-top: 16px; padding: 14px; border: 1px solid #e0e7e5; border-radius: 10px; background: var(--primary-color-0_5); overflow-wrap: anywhere; span { font-size: 12px; color: #6b7e83; } }
 .colorRow { display: flex; align-items: center; gap: 12px; margin-top: 18px; font-size: 12px; color: #7c8d8e; }
 .colorInput { width: 33px; height: 33px; border: 1px solid #e0e7e5; padding: 3px; border-radius: 9px; background: white; cursor: pointer; }
 .accountContent { font-size: 13px; line-height: 1.8; color: #62777b; div, p { color: inherit; } input { min-height: 40px; border-radius: 10px; color: #33454b; background: #fbfcfc; border: 1px solid #e0e7e5; padding: 8px 12px; } button { border: 1px solid var(--primary-color-2); padding: 9px 13px; border-radius: 10px; color: #466962; background: var(--primary-color-1); } details { padding: 12px; background: #f6f9f8; border: 1px solid #e7eeeb; border-radius: 12px; } summary { cursor: pointer; } }

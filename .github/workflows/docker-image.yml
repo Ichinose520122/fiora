@@ -79,6 +79,7 @@ jobs:
             -v "$PWD/packages/web/test:/usr/app/fiora/packages/web/test:ro" \
             "$FIORA_IMAGE" node_modules/jest/bin/jest.js --runInBand --coverage=false --runTestsByPath \
             packages/server/test/socketSession.spec.ts \
+            packages/server/test/siteBranding.spec.ts \
             packages/server/test/watch.spec.ts \
             packages/server/test/watchChat.spec.ts \
             packages/server/test/watchMessagePipeline.spec.ts \
