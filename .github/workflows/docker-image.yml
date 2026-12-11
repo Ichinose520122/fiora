@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - ichinose-custom
+  pull_request:
+    branches:
+      - ichinose-custom
   workflow_dispatch:
 
 permissions:
@@ -21,6 +24,14 @@ jobs:
   build:
     needs: bot-gateway
     runs-on: ubuntu-latest
+    env:
+      FIORA_JWT_SECRET: ci-only-not-a-production-secret-0123456789
+      FIORA_DOMAIN: localhost
+      FIORA_INVITE_CODE: fiora-ci
+      FIORA_IMAGE: ghcr.io/ichinose520122/fiora:sha-${{ github.sha }}
+      FIORA_MUSIC_IMAGE: ghcr.io/ichinose520122/fiora:music-api-sha-${{ github.sha }}
+      WATCH_SERVER_URL: http://127.0.0.1:9300
+      WATCH_SHARED_SECRET: ci-only-watch-secret-0123456789abcdef
 
     steps:
       - name: Checkout source
@@ -29,13 +40,6 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Build Fiora image
         uses: docker/build-push-action@v6
         with:
@@ -43,7 +47,7 @@ jobs:
           platforms: linux/amd64
           pull: true
           load: true
-          tags: ghcr.io/ichinose520122/fiora:ichinose-custom
+          tags: ${{ env.FIORA_IMAGE }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -55,48 +59,123 @@ jobs:
           platforms: linux/amd64
           pull: true
           load: true
-          tags: ghcr.io/ichinose520122/fiora:music-api
+          tags: ${{ env.FIORA_MUSIC_IMAGE }}
           cache-from: type=gha,scope=music-api
           cache-to: type=gha,mode=max,scope=music-api
 
       - name: Verify container runtimes
         run: |
-          for image in ghcr.io/ichinose520122/fiora:ichinose-custom ghcr.io/ichinose520122/fiora:music-api; do
+          for image in "ghcr.io/ichinose520122/fiora:sha-$GITHUB_SHA" "ghcr.io/ichinose520122/fiora:music-api-sha-$GITHUB_SHA"; do
             docker run --rm --entrypoint node "$image" -e "if (process.version !== 'v22.23.4') throw new Error(process.version); console.log(process.version)"
           done
 
-      - name: Smoke test Fiora and music service
-        env:
-          FIORA_JWT_SECRET: ci-only-not-a-production-secret-0123456789
-          FIORA_DOMAIN: localhost
+      - name: Run chat, Watch and music regressions
         run: |
+          docker run --rm --env NODE_ENV=test --workdir /usr/app/fiora --entrypoint node \
+            -v "$PWD/jest.config.js:/usr/app/fiora/jest.config.js:ro" \
+            -v "$PWD/jest.setup.js:/usr/app/fiora/jest.setup.js:ro" \
+            -v "$PWD/packages/server/test:/usr/app/fiora/packages/server/test:ro" \
+            -v "$PWD/packages/web/test:/usr/app/fiora/packages/web/test:ro" \
+            "$FIORA_IMAGE" node_modules/jest/bin/jest.js --runInBand --coverage=false --runTestsByPath \
+            packages/server/test/socketSession.spec.ts \
+            packages/server/test/watch.spec.ts \
+            packages/server/test/watchChat.spec.ts \
+            packages/server/test/watchMessagePipeline.spec.ts \
+            packages/server/test/musicPersistence.spec.ts \
+            packages/web/test/watchMessage.spec.tsx \
+            packages/web/test/historyBatch.spec.ts
+
+      - name: Smoke test remote music deployment
+        env:
+          NETEASE_API_URL: https://music.example.invalid
+        run: |
+          cat > "$RUNNER_TEMP/fiora-watch.compose.yaml" <<'YAML'
+          services:
+            fiora:
+              environment:
+                WatchIssuer: http://127.0.0.1:9200
+          YAML
           docker network create caddy-proxy
           docker compose pull mongodb redis
-          docker compose up -d --no-build --pull never --wait --wait-timeout 120
+          docker compose -f docker-compose.yaml -f "$RUNNER_TEMP/fiora-watch.compose.yaml" \
+            up -d --no-build --pull never --wait --wait-timeout 120
+          test -z "$(docker compose --profile local-music ps -aq netease)"
           for i in $(seq 1 30); do
             if docker compose exec -T fiora node -e "fetch('http://127.0.0.1:9200/', {signal: AbortSignal.timeout(3000)}).then(async r => {if (!r.ok || !(await r.text()).includes('<html')) process.exit(1)}).catch(() => process.exit(1))"; then
-              docker compose exec -T netease node -e "fetch('http://127.0.0.1:3000/health', {signal: AbortSignal.timeout(3000)}).then(async r => {if (!r.ok || (await r.json()).ok !== true) process.exit(1)}).catch(() => process.exit(1))"
               exit 0
             fi
             sleep 2
           done
           exit 1
 
-      - name: Publish verified images
+      - name: Check out the supported Watch revision
+        uses: actions/checkout@v4
+        with:
+          repository: Ichinose520122/fiora-watch
+          ref: 808fe3935bd4315031bba869035278ac2cce6c91
+          path: watch-contract
+          persist-credentials: false
+
+      - name: Test Fiora invitation, Watch session and comment round trip
         run: |
-          docker push ghcr.io/ichinose520122/fiora:ichinose-custom
-          docker push ghcr.io/ichinose520122/fiora:music-api
+          docker build -t fiora-watch-contract:test watch-contract
+          fiora_id=$(docker compose ps -q fiora)
+          docker run -d --name fiora-watch-contract --network "container:$fiora_id" \
+            -e WATCH_PUBLIC_URL="$WATCH_SERVER_URL" -e FIORA_ORIGIN=http://127.0.0.1:9200 \
+            -e WATCH_SHARED_SECRET fiora-watch-contract:test
+          docker compose exec -T fiora node < packages/server/test/watchContractSmoke.cjs
+          docker rm -f fiora-watch-contract
+
+      - name: Smoke test the local music profile
+        run: |
+          NETEASE_API_URL=http://netease:3000 docker compose --profile local-music \
+            up -d --no-build --pull never --wait --wait-timeout 120
+          docker compose exec -T fiora node -e "fetch('http://netease:3000/health', {signal: AbortSignal.timeout(3000)}).then(async r => {if (!r.ok || (await r.json()).ok !== true) process.exit(1)}).catch(() => process.exit(1))"
+
+      - name: Verify backup restoration in a separate Compose project
+        run: |
+          marker=uploads/FileMessage/ci-restore.txt
+          printf 'Fiora restore check\n' > "$marker"
+          docker compose stop fiora
+          backup=$(BACKUP_ROOT="$RUNNER_TEMP/fiora-backups" sh scripts/backup-local.sh)
+          (cd "$backup" && sha256sum -c manifest.sha256)
+          docker compose -p fiora-ci-restore up -d --no-build --pull never --wait --wait-timeout 120 mongodb
+          docker compose -p fiora-ci-restore exec -T mongodb mongorestore --gzip --archive --nsInclude='fiora.*' --stopOnError \
+            < "$backup/mongodb.archive.gz"
+          docker compose -p fiora-ci-restore exec -T mongodb mongosh --quiet fiora --eval \
+            'if (db.messages.countDocuments({content: "Fiora Watch round trip"}) !== 1) quit(1)'
+          mkdir "$RUNNER_TEMP/fiora-restored-uploads"
+          tar -xzf "$backup/uploads.tar.gz" -C "$RUNNER_TEMP/fiora-restored-uploads"
+          cmp "$marker" "$RUNNER_TEMP/fiora-restored-uploads/FileMessage/ci-restore.txt"
+
+      - name: Log in to GitHub Container Registry
+        if: github.ref == 'refs/heads/ichinose-custom' && github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish verified images
+        if: github.ref == 'refs/heads/ichinose-custom' && github.event_name != 'pull_request'
+        run: |
+          repository=ghcr.io/ichinose520122/fiora
+          docker push "$repository:sha-$GITHUB_SHA"
+          docker push "$repository:music-api-sha-$GITHUB_SHA"
+          docker tag "$repository:sha-$GITHUB_SHA" "$repository:ichinose-custom"
+          docker tag "$repository:music-api-sha-$GITHUB_SHA" "$repository:music-api"
+          docker push "$repository:ichinose-custom"
+          docker push "$repository:music-api"
 
       - name: Show smoke test logs
         if: failure()
-        env:
-          FIORA_JWT_SECRET: ci-only-not-a-production-secret-0123456789
-          FIORA_DOMAIN: localhost
-        run: docker compose logs --tail 100
+        run: |
+          docker logs fiora-watch-contract || true
+          docker compose --profile local-music logs --tail 100
 
       - name: Remove smoke test containers
         if: always()
-        env:
-          FIORA_JWT_SECRET: ci-only-not-a-production-secret-0123456789
-          FIORA_DOMAIN: localhost
-        run: docker compose down -v
+        run: |
+          docker rm -f fiora-watch-contract || true
+          docker compose -p fiora-ci-restore down -v
+          docker compose --profile local-music down -v

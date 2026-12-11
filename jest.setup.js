@@ -1,5 +1,7 @@
-jest.mock('./packages/web/node_modules/linaria', () => ({
+const linaria = require.resolve('linaria', { paths: [`${__dirname}/packages/web`] });
+jest.doMock(linaria, () => ({
     css: jest.fn(() => ''),
 }));
 
-jest.mock('./packages/database/node_modules/redis', () => jest.requireActual('redis-mock'));
+const redis = require.resolve('redis', { paths: [`${__dirname}/packages/database`] });
+jest.doMock(redis, () => jest.requireActual('redis-mock'));

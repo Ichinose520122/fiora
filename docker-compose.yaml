@@ -1,6 +1,7 @@
 services:
   netease:
-    image: ghcr.io/ichinose520122/fiora:music-api
+    profiles: [local-music]
+    image: ${FIORA_MUSIC_IMAGE:-ghcr.io/ichinose520122/fiora:music-api}
     build:
       context: .
       dockerfile: deploy/Dockerfile.netease
@@ -55,15 +56,13 @@ services:
       - fiora-internal
 
   fiora:
-    image: ghcr.io/ichinose520122/fiora:ichinose-custom
+    image: ${FIORA_IMAGE:-ghcr.io/ichinose520122/fiora:ichinose-custom}
     build: .
     restart: unless-stopped
     depends_on:
       mongodb:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      netease:
         condition: service_healthy
     environment:
       Host: 0.0.0.0

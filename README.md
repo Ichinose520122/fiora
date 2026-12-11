@@ -6,7 +6,7 @@
 
 ## 部署方式
 
-管理员可为本地机器人配置独立 API Key、绑定账号并限制会话范围。网站提供消息轮询、历史查询和文字回复接口，本地程序负责模型与插件运行。配置流程与接口合同见 [机器人接入接口](docs/bot-api.md)。
+可选组件包括 [Fiora Watch](https://github.com/Ichinose520122/fiora-watch) 和 [Fiora Bot](https://github.com/Ichinose520122/fiora-bot)，均可独立部署。Fiora Bot 负责模型调用、记忆和插件运行。管理员在主站为机器人签发独立 API Key，绑定专用账号并限定允许访问的会话。接入流程及断线恢复协议见[机器人接入接口](docs/bot-api.md)。
 
 本项目主要使用“**聊天服务器 + 国内阿里云网易云接口服务器**”的方式部署：搜索、歌单、登录和播放地址解析走国内服务器，避免主站海外 IP 访问网易云时出现的问题。
 
@@ -19,7 +19,7 @@
 
 国内服务器负责音乐接口请求，**不代理浏览器的音频流量**。客户端仍需要能访问返回的音乐地址；账号权限、会员限制和平台风控仍可能影响播放。
 
-主 Compose 也带有本地 `netease` 服务，可用于单机部署。接入阿里云后，默认不自动回退到本地接口，以免请求再次从海外 IP 发出。本地服务仍会启动，但主站优先使用配置的远程地址。
+主 Compose 通过 `local-music` profile 提供本地 `netease`，供单机部署或显式配置的本地回退使用。远程模式默认只启动 Fiora、MongoDB 和 Redis，聊天服务可独立于音乐服务启动。
 
 已有部署应保留阿里云接口、Caddy 配置及数据卷，按下文核对接入变量，并沿用原 Compose 项目名。
 
@@ -137,7 +137,7 @@ sh scripts/setup-storage.sh
 ```dotenv
 FIORA_DOMAIN=chat.example.com
 FIORA_JWT_SECRET=为主站单独生成的64位十六进制密钥
-FIORA_INVITE_CODE=
+FIORA_INVITE_CODE=请替换为自定义注册邀请码
 DisableRegister=false
 FIORA_TRUST_PROXY_HEADERS=true
 FIORA_ADMINISTRATOR=
@@ -151,17 +151,18 @@ NETEASE_API_FALLBACK=
 | --- | --- |
 | `FIORA_DOMAIN` | 只有域名，不带 `https://`、路径或末尾斜杠 |
 | `FIORA_JWT_SECRET` | 用于聊天登录，首次随机生成；更新时保留原值 |
-| `FIORA_INVITE_CODE` | 可选注册邀请码，留空表示不要求通用邀请码 |
+| `FIORA_INVITE_CODE` | 自助注册所需的邀请码。开放注册前须设置非空值 |
 | `DisableRegister` | 注册开放时为 `false`，关闭新注册时为 `true` |
 | `FIORA_TRUST_PROXY_HEADERS` | 主站仅经可信反向代理访问时使用 `true`；直接公开应用端口时改为 `false` |
 | `FIORA_ADMINISTRATOR` | 可选用户数据库 ID，多个用逗号分隔；通常使用下一节的管理员命令即可 |
 | `NETEASE_API_URL` | 国内接口根地址，不追加 `/search`、`/auth` 等路径 |
 | `NETEASE_API_TOKEN` | 国内服务的 `MusicAuthToken`，至少 32 个字符 |
-| `NETEASE_API_FALLBACK` | 默认为空；有需要才填 `http://netease:3000` 启用本地回退 |
+| `NETEASE_API_FALLBACK` | 默认为空；本地回退需设置 `http://netease:3000` 并启用 `local-music` profile |
+| `COMPOSE_PROFILES` | 单机或本地回退时设为 `local-music`；纯远程模式留空 |
 
 上述变量由 Compose 显式传入容器；仅在 `.env` 中新增变量不会自动传递给应用，须同时核对 Compose 的环境变量映射。参见 [Compose 环境变量说明](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)。
 
-**单机部署**：如果主站本身就在能访问网易云的国内网络，可把 `NETEASE_API_URL` 设为 `http://netease:3000`，`NETEASE_API_TOKEN` 留空。本地服务会自动生成共享密钥，主站通过只读数据卷读取，无需人工复制。
+**单机部署**需在 `.env` 中设置 `COMPOSE_PROFILES=local-music` 和 `NETEASE_API_URL=http://netease:3000`，并将 `NETEASE_API_TOKEN` 留空。本地服务会自动生成共享密钥，主站通过只读数据卷读取。已有单机和本地回退部署应在更新 Compose 前补上 `COMPOSE_PROFILES=local-music`。
 
 ### 启动主站
 
@@ -176,7 +177,7 @@ docker compose ps
 docker compose logs --tail=100 fiora
 ```
 
-Compose 会启动 Fiora、MongoDB、Redis 和本地音乐服务。Fiora 等依赖健康后启动；首次启动还会缓存 QQ 表情。
+Fiora 会在 MongoDB 和 Redis 健康后启动，并在后台缓存 QQ 表情。启用了 `local-music` 时，Compose 同时启动本地音乐服务，音乐接口在该服务就绪后可用。已有远程部署如仍在运行旧的本地音乐容器，可在确认 `NETEASE_API_URL` 指向远程服务且未启用本地回退后，使用 `docker compose --profile local-music stop netease` 停止本地容器。
 
 如果源码已经推送且 GitHub Actions 的镜像构建成功，可以使用发布镜像，免去服务器构建：
 
@@ -185,7 +186,7 @@ docker compose pull
 docker compose up -d --no-build
 ```
 
-镜像标签为 `ghcr.io/ichinose520122/fiora:ichinose-custom` 和 `ghcr.io/ichinose520122/fiora:music-api`。国内服务器无法拉取 GHCR 时，可在能拉取的机器执行 `docker save`，传输后在国内机器 `docker load`。替代音乐镜像前应验证其内部鉴权及 `/auth/*` 接口兼容性。
+默认镜像标签为 `ghcr.io/ichinose520122/fiora:ichinose-custom` 和 `ghcr.io/ichinose520122/fiora:music-api`。通过发布检查的提交也提供 `sha-<完整提交 SHA>` 和 `music-api-sha-<完整提交 SHA>` 两个标签。国内服务器无法拉取 GHCR 时，可在能拉取的机器执行 `docker save`，传输后在国内机器 `docker load`。替代音乐镜像前应验证其内部鉴权及 `/auth/*` 接口兼容性。
 
 ### 配置主站 HTTPS
 
@@ -319,7 +320,15 @@ Docker Compose 已包含 `PixivAccountFile: /pixiv-auth/account.json` 和 `pixiv
 
 ### 更新代码
 
-保留原部署目录、Compose 项目名、`.env` 和数据卷：
+保留原部署目录、Compose 项目名、`.env` 和数据卷。更新前按当前音乐部署方式核对 `.env`。
+
+| 当前部署 | 更新前配置 |
+| --- | --- |
+| 仅使用远程音乐服务 | `NETEASE_API_URL` 指向远程服务，`NETEASE_API_FALLBACK` 与 `COMPOSE_PROFILES` 留空 |
+| 主站运行本地音乐服务 | `COMPOSE_PROFILES=local-music`，`NETEASE_API_URL=http://netease:3000`，`NETEASE_API_TOKEN` 留空 |
+| 远程音乐服务与本地回退 | 保留远程地址和令牌，设置 `NETEASE_API_FALLBACK=http://netease:3000` 与 `COMPOSE_PROFILES=local-music` |
+
+源码构建更新步骤如下。
 
 ```sh
 cd /opt/fiora
@@ -330,6 +339,10 @@ docker compose up -d --build
 ```
 
 使用发布镜像时，待目标提交的 Actions 构建成功后，改用 `docker compose pull && docker compose up -d --no-build`。只更新代码但继续运行旧镜像不会生效。
+
+回滚发布镜像时，在主站 `.env` 设置 `FIORA_IMAGE=ghcr.io/ichinose520122/fiora:sha-<完整提交SHA>`，再拉取并重建主站。回滚音乐镜像时，在实际运行音乐服务的 `.env` 或 `deploy/netease.env` 设置 `FIORA_MUSIC_IMAGE=ghcr.io/ichinose520122/fiora:music-api-sha-<完整提交SHA>`，再使用该部署原有的 Compose 文件、项目名和 profile 拉取并重建 `netease`。镜像回滚沿用现有数据卷。需要恢复到历史数据时，先在隔离环境验证备份。
+
+重新跟随默认发布标签时，移除相应的镜像覆盖变量，再执行拉取和重建。使用默认标签更新前，可在 [Docker 镜像构建记录](https://github.com/Ichinose520122/fiora/actions/workflows/docker-image.yml) 确认目标提交已通过发布检查。
 
 国内服务使用独立配置；首次按本 README 部署的实例可执行：
 
@@ -380,6 +393,8 @@ sh scripts/backup-r2.sh
 
 脚本可通过 Docker 运行 AWS CLI，宿主机不必单独安装。备份默认不自动删除，请按磁盘容量和保留周期管理。备份含账号数据，配置与网易云 Cookie 不要提交到 Git。
 
+备份校验、隔离环境恢复步骤及验收项目见[恢复演练](docs/restore.md)。
+
 ## 7. 常见问题
 
 | 现象 | 检查方向 |
@@ -404,7 +419,7 @@ sh scripts/backup-r2.sh
 - `packages/app`：原生 Android App，已接入音乐、Pixiv、QQ/收藏表情、文件发送与应用内更新；不参与 Docker 构建。见 [App 构建说明](packages/app/README.md)，安装包见 [Android Release](https://github.com/Ichinose520122/fiora/releases/tag/android-latest)。
 - `scripts/`：存储初始化、本地备份和 R2 备份。
 
-主站部署说明以本 README 为准，Android 构建与使用说明位于 `packages/app/README.md`。仓库保留网页和服务端测试及开发配置；GitHub Actions 提供 Docker 镜像构建、Android 类型检查与 APK 构建，以及 CodeQL 分析。根 Jest 测试尚未纳入 Docker 发布流程，相关变更应单独执行回归测试。
+主站部署说明以本 README 为准，Android 构建与使用说明位于 `packages/app/README.md`。Docker 发布工作流运行 Bot 网关、聊天会话、影院桥接、音乐持久化的指定测试，以及 Fiora 与 Watch 的真实容器联动检查。GitHub Actions 同时提供 Android 类型检查与 APK 构建，以及 CodeQL 分析。
 
 ## 贡献者与 AI 协作
 

@@ -1,7 +1,7 @@
 # Run this stack on the mainland China host, independently from the chat stack.
 services:
   netease:
-    image: ghcr.io/ichinose520122/fiora:music-api
+    image: ${FIORA_MUSIC_IMAGE:-ghcr.io/ichinose520122/fiora:music-api}
     build:
       context: ..
       dockerfile: deploy/Dockerfile.netease
