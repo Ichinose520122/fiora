@@ -142,6 +142,7 @@ export type ActionTypes =
 
 export type Message = {
     _id: string;
+    requestId?: string;
     type: string;
     content: string;
     createTime: number;

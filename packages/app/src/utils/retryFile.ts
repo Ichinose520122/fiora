@@ -30,11 +30,16 @@ export default async function retryFile(message: Message) {
         const content = JSON.stringify(details);
         update({ content, statusText: '正在确认消息…' });
         await waitForSession(sender);
-        // A disconnected acknowledgement may still have committed the message.
-        const [historyError, history] = await fetch<Message[]>('getLinkmanHistoryMessages', { linkmanId: message.to, existCount: 0 }, { toast: false });
-        if (historyError) throw new Error(historyError);
-        const existing = history?.find((item) => item.from._id === sender && item.type === 'file' && item.content === content);
-        const [error, result] = existing ? [null, existing] : await fetch<Message>('sendMessage', { to: message.to, type: 'file', content }, { toast: false });
+        // Pending messages saved by older App builds have no request ID.
+        let existing: Message | undefined;
+        if (!message.requestId) {
+            const [historyError, history] = await fetch<Message[]>('getLinkmanHistoryMessages', { linkmanId: message.to, existCount: 0 }, { toast: false });
+            if (historyError) throw new Error(historyError);
+            existing = history?.find((item) => item.from._id === sender && item.type === 'file' && item.content === content);
+        }
+        const [error, result] = existing ? [null, existing] : await fetch<Message>('sendMessage', {
+            to: message.to, type: 'file', content, requestId: message.requestId,
+        }, { toast: false });
         if (error || !result) throw new Error(error || '服务器未返回消息确认');
         update({ ...result, loading: false, failed: false, error: '', statusText: '', localFileUri: undefined });
     } catch (error) {

@@ -1,4 +1,5 @@
 import assert from 'assert';
+import { createHash } from 'crypto';
 import { Context as KoaContext, Next } from 'koa';
 import { Server } from 'socket.io';
 import User from '@fiora/database/mongoose/models/user';
@@ -59,10 +60,21 @@ export async function handleWatchChat(token: string, data: any, emit: (target: s
         return { updated: false };
     }
     if (data.action === 'read') {
-        const messages = await Message.find({ to: grant.room, type: 'text' },
-            { from: 1, content: 1, deleted: 1, createTime: 1 }, { sort: { createTime: -1, _id: -1 }, limit: 50 })
-            .populate('from', { username: 1, avatar: 1 }).lean();
-        return { messages: messages.reverse().map((message) => ({
+        const query = Message.find({ to: grant.room, type: 'text' },
+            { from: 1, content: 1, deleted: 1, createTime: 1 }, { sort: { createTime: -1, _id: -1 }, limit: 50 });
+        const conditional = typeof data.revision === 'string' && /^(?:[a-f0-9]{64})?$/.test(data.revision);
+        const profile = { path: 'from', select: 'username', options: { lean: true } };
+        let messages = await (conditional ? query : query.populate(profile)).lean();
+        let revision;
+        if (conditional) {
+            // Text is immutable except for revocation. Compare before loading user profiles.
+            const hash = createHash('sha256');
+            messages.forEach((message) => hash.update(`${message._id}:${message.deleted ? 1 : 0};`));
+            revision = hash.digest('hex');
+            if (revision === data.revision) return { revision, unchanged: true };
+            messages = await Message.populate(messages, profile);
+        }
+        return { ...(conditional ? { revision } : {}), messages: messages.reverse().map((message) => ({
             id: message._id.toString(), content: message.deleted ? '' : message.content,
             deleted: !!message.deleted, createdAt: message.createTime,
             user: { id: (message.from as any)?._id?.toString() || '', name: (message.from as any)?.username || '已注销用户' },

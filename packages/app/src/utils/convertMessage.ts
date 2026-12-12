@@ -18,7 +18,7 @@ import { Message } from '../types/redux';
 const WuZeiNiangImage = require('../assets/images/wuzeiniang.gif');
 
 function convertSystemMessage(message: Message) {
-    if (message.type === 'system') {
+    if (message.type === 'system' && !message.deleted) {
         message.from._id = 'system';
         message.from.originUsername = message.from.username;
         message.from.username = '乌贼娘殿下';

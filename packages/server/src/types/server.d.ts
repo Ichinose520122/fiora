@@ -30,4 +30,5 @@ declare interface SendMessageData {
     type: string;
     /** 消息内容 */
     content: string;
+    requestId?: string;
 }

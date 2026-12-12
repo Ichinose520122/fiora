@@ -233,7 +233,7 @@ function ChatInput() {
         if (linkman?.unread > 0) {
             action.setLinkmanProperty(linkman._id, 'unread', 0);
         }
-        const [error, message] = await sendMessage(linkmanId, type, content);
+        const [error, message] = await sendMessage(linkmanId, type, content, localId);
         if (error || !message?._id) throw new Error(error || '消息响应无效');
         if (store.getState().user?._id === selfId && store.getState().linkmans[linkmanId]?.messages[localId]) {
             const { additionalMessages = [] } = message;

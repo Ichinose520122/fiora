@@ -177,7 +177,7 @@ docker compose ps
 docker compose logs --tail=100 fiora
 ```
 
-Fiora 会在 MongoDB 和 Redis 健康后启动，并在后台缓存 QQ 表情。启用了 `local-music` 时，Compose 同时启动本地音乐服务，音乐接口在该服务就绪后可用。已有远程部署如仍在运行旧的本地音乐容器，可在确认 `NETEASE_API_URL` 指向远程服务且未启用本地回退后，使用 `docker compose --profile local-music stop netease` 停止本地容器。
+Fiora 会在 MongoDB 和 Redis 健康后启动，并在后台缓存 QQ 表情。Compose 通过 `/readyz` 检查主站与 MongoDB、Redis 的连接状态。启用了 `local-music` 时，Compose 同时启动本地音乐服务，音乐接口在该服务就绪后可用。已有远程部署如仍在运行旧的本地音乐容器，可在确认 `NETEASE_API_URL` 指向远程服务且未启用本地回退后，使用 `docker compose --profile local-music stop netease` 停止本地容器。
 
 如果源码已经推送且 GitHub Actions 的镜像构建成功，可以使用发布镜像，免去服务器构建：
 
@@ -438,6 +438,8 @@ AI 工具署名用于记录辅助开发与文档协作，项目审核、发布�
 
 
 ### 重连、群名与头像头饰
+
+新版网页和 Android App 对同一次发送沿用相同编号。服务端已保存消息但客户端没有收到确认时，点击重试会返回原消息。点歌和 Pixiv 等命令在执行前登记编号，进行中的请求可稍后再确认。Android 需要更新主站与 App 后使用此功能。
 
 网页从后台或最小化状态返回前台时检查连接：连接正常则同步遗漏消息；3 秒内无响应则主动重连、恢复登录并补消息。当前聊天页和草稿保留；曾经在线的页面返回时提供 12 秒静默恢复窗口，持续失败才显示断线提示。尚未发出的请求会等待连接恢复（最多 12 秒）；已经发出但结果不确定的消息不会自动重发，避免重复。浏览器冻结或丢弃标签页时，网页无法承诺持续后台在线；恢复运行后会检查连接并补消息。
 

@@ -113,7 +113,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Ichinose520122/fiora-watch
-          ref: 808fe3935bd4315031bba869035278ac2cce6c91
+          ref: dfd7cf9255aab5e7be4a9b74cc1b3bf52e9998cd
           path: watch-contract
           persist-credentials: false
 

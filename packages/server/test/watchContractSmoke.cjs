@@ -60,7 +60,9 @@ async function main() {
             os: 'Linux', browser: 'CI', environment: 'web',
         });
         const room = user.groups[0]._id;
-        const invitation = await rpc(socket, 'sendMessage', { to: room, type: 'text', content: '/watch' });
+        const inviteRequest = { to: room, type: 'text', content: '/watch', requestId: randomUUID() };
+        const invitation = await rpc(socket, 'sendMessage', inviteRequest);
+        assert.equal((await rpc(socket, 'sendMessage', inviteRequest))._id, invitation._id);
         assert.equal(invitation.type, 'system');
         assert.equal(JSON.parse(invitation.content).command, 'watch');
 
@@ -85,6 +87,16 @@ async function main() {
         assert.equal(matching[0]._id, comment.result.id);
         const chat = await watchRequest('/api/chat', options);
         assert.ok(chat.result.messages.some(message => message.id === comment.result.id && message.user.id === user._id));
+        const snapshot = await watchRequest('/api/chat?revision=', options);
+        assert.match(snapshot.result.revision, /^[a-f0-9]{64}$/);
+        assert.ok(snapshot.result.messages.some(message => message.id === comment.result.id && message.user.id === user._id));
+        const poll = '/api/chat?revision=' + snapshot.result.revision;
+        const cached = await watchRequest(poll, options);
+        assert.deepEqual(cached.result, { revision: snapshot.result.revision, unchanged: true });
+        await rpc(socket, 'deleteMessage', { messageId: comment.result.id });
+        const afterDelete = await watchRequest(poll, options);
+        assert.notEqual(afterDelete.result.revision, snapshot.result.revision);
+        assert.ok(afterDelete.result.messages.some(message => message.id === comment.result.id && message.deleted && !message.content));
     } finally {
         socket.disconnect();
     }

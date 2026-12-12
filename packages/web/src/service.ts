@@ -315,8 +315,8 @@ export async function searchExpression(keywords: string) {
  * @param type 消息类型
  * @param content 消息内容
  */
-export async function sendMessage(to: string, type: string, content: string) {
-    return fetch('sendMessage', { to, type, content }, {
+export async function sendMessage(to: string, type: string, content: string, requestId?: string) {
+    return fetch('sendMessage', { to, type, content, requestId }, {
         timeout: type === 'text' && (/^\/\s*pixiv(?:\s|$)/i.test(content.trim()) || pixivDirectImage(content)) ? 180000 : 30000,
     });
 }

@@ -12,7 +12,7 @@ import watchChat from '../src/watch/chat';
 jest.mock('../src/routes/message', () => ({ sendMessage: jest.fn() }));
 jest.mock('../src/utils/linkmanAccess', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('@fiora/database/mongoose/models/user', () => ({ __esModule: true, default: { findById: jest.fn() } }));
-jest.mock('@fiora/database/mongoose/models/message', () => ({ __esModule: true, default: { find: jest.fn(), findOneAndUpdate: jest.fn() } }));
+jest.mock('@fiora/database/mongoose/models/message', () => ({ __esModule: true, default: { find: jest.fn(), findOneAndUpdate: jest.fn(), populate: jest.fn() } }));
 jest.mock('@fiora/database/mongoose/models/socket', () => ({ __esModule: true, default: { find: jest.fn() } }));
 jest.mock('@fiora/database/redis/initRedis', () => ({ Redis: { has: jest.fn() }, getSealUserKey: (id: string) => id }));
 const user = 'a'.repeat(24); const room = 'b'.repeat(24);
@@ -45,6 +45,23 @@ test('reads only signed-room text messages and redacts retracted contents', asyn
     const result = await handleWatchChat(issueWatchChatGrant(user, room, 7), { action: 'read', room: 'evil' }, jest.fn());
     expect(Message.find).toHaveBeenCalledWith({ to: room, type: 'text' }, expect.any(Object), expect.any(Object));
     expect((result as any).messages.map((item: any) => item.content)).toEqual(['hello', '']);
+});
+
+test('unchanged Watch snapshots skip profile lookup and a revocation changes the revision', async () => {
+    const token = issueWatchChatGrant(user, room, 7);
+    let deleted = false;
+    (Message.find as jest.Mock).mockReturnValue({ lean: async () => [{ _id: '1', from: user, content: 'hello', deleted }] });
+    (Message.populate as jest.Mock).mockImplementation(async (messages) => messages.map((message: any) => ({
+        ...message, from: { _id: user, username: 'Alice' },
+    })));
+    const first: any = await handleWatchChat(token, { action: 'read', revision: '' }, jest.fn());
+    expect(first.messages[0].content).toBe('hello');
+    expect(await handleWatchChat(token, { action: 'read', revision: first.revision }, jest.fn())).toEqual({ revision: first.revision, unchanged: true });
+    expect(Message.populate).toHaveBeenCalledTimes(1);
+    deleted = true;
+    const next: any = await handleWatchChat(token, { action: 'read', revision: first.revision }, jest.fn());
+    expect(next.revision).not.toBe(first.revision);
+    expect(next.messages[0]).toMatchObject({ deleted: true, content: '' });
 });
 
 test('media updates require current room membership and safe metadata before reading invitations', async () => {

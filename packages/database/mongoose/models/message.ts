@@ -27,6 +27,7 @@ const MessageSchema = new Schema({
         default: false,
     },
     bridgeKey: { type: String },
+    requestDigest: { type: String },
 });
 
 MessageSchema.index({ to: 1, createTime: -1 });
@@ -46,6 +47,7 @@ export interface MessageDocument extends Document {
     /** Has it been deleted */
     deleted: boolean;
     bridgeKey?: string;
+    requestDigest?: string;
 }
 
 /**
@@ -56,14 +58,24 @@ const Message = model<MessageDocument>('Message', MessageSchema);
 
 export default Message;
 
+// Reserve command requests before performing side effects. Ordinary sends use
+// the existing sparse message index and need no additional record.
+const ClientCommandSchema = new Schema({
+    _id: String,
+    digest: { type: String, required: true },
+    count: { type: Number },
+});
+export const ClientCommand = model<Document & { digest: string; count?: number }>('ClientCommand', ClientCommandSchema);
+
 interface SendMessageData {
     to: string;
     type: string;
     content: string;
+    deleted?: boolean;
 }
 
 export async function handleInviteV2Message(message: SendMessageData) {
-    if (message.type === 'inviteV2') {
+    if (message.type === 'inviteV2' && !message.deleted && message.content) {
         const inviteInfo = JSON.parse(message.content);
         if (inviteInfo.inviter && inviteInfo.group) {
             const [user, group] = await Promise.all([

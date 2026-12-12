@@ -190,7 +190,7 @@ function Message({
                     </Text>
                 </View>
                 {message.loading && <Text style={{ fontSize: 11, color: theme.color('#637087', 'color') }}>{message.statusText || '发送中…'}</Text>}
-                {message.failed && <TouchableOpacity onPress={() => Alert.alert('发送失败', (message.error || '请检查网络') + '\n如果服务器已收到消息，再次发送可能重复，请先确认聊天记录。', [{ text: '取消', style: 'cancel' }, { text: '重新发送', onPress: () => { void retryMessage(message); } }])}><Text numberOfLines={2} style={{ fontSize: 11, color: theme.color('#b54255', 'color') }}>{message.error || '发送失败，请重新发送'}</Text></TouchableOpacity>}
+                {message.failed && <TouchableOpacity onPress={() => Alert.alert('发送未确认', (message.error || '请检查网络') + (message.requestId ? '\n重试会沿用本条消息的发送编号。' : '\n请先确认聊天记录，再重试旧消息。'), [{ text: '取消', style: 'cancel' }, { text: '重试', onPress: () => { void retryMessage(message); } }])}><Text numberOfLines={2} style={{ fontSize: 11, color: theme.color('#b54255', 'color') }}>{message.error || '发送未确认，点击重试'}</Text></TouchableOpacity>}
                 {couldDelete && message.type !== 'image' ? (
                     <TouchableOpacity onLongPress={handleDeleteMessage}>
                         <View

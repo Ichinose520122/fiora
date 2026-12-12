@@ -51,16 +51,17 @@ export default function Input({ composer }: { composer: React.Ref<ComposerHandle
     function change(value: string) { draft.current = value; setMessage(value); if (value) drafts.set(draftKey, value); else drafts.delete(draftKey); }
     function local(type: string, content: string, target = focus) {
         const id = `${target}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        action.addLinkmanMessage(target, { _id: id, type, content, createTime: Date.now(),
+        action.addLinkmanMessage(target, { _id: id, requestId: id, type, content, createTime: Date.now(),
             from: { _id: user._id, username: user.username, avatar: user.avatar, tag: user.tag, tagStyle: user.tagStyle },
             to: target, loading: true });
         return id;
     }
     async function send(id: string, type: string, content: string, target = focus) {
         const sender = user._id;
+        if (type === 'image') action.updateSelfMessage(target, id, { content } as Message);
         try { await waitForSession(sender); } catch (error) { action.updateSelfMessage(target, id, { loading: false, failed: true, error: error instanceof Error ? error.message : '连接未恢复' } as Message); return; }
         const [err, result] = await fetch<Message & { additionalMessages?: Message[] }>('sendMessage', {
-            to: target, type, content,
+            to: target, type, content, requestId: id,
         }, { timeout: type === 'text' && (/^\/\s*pixiv\b/i.test(content) || /https:\/\/i\.pximg\.net\//i.test(content)) ? 180000 : 30000 });
         if (sender !== identity.current.userId) return;
         if (err || !result) {
@@ -125,7 +126,7 @@ export default function Input({ composer }: { composer: React.Ref<ComposerHandle
             const details = { filename, size, ext };
             id = local('file', JSON.stringify(details), target);
             action.updateSelfMessage(target, id, { localFileUri: file.uri } as Message);
-            await retryFile({ _id: id, type: 'file', content: JSON.stringify(details), createTime: Date.now(), to: target, from: user, localFileUri: file.uri } as Message);
+            await retryFile({ _id: id, requestId: id, type: 'file', content: JSON.stringify(details), createTime: Date.now(), to: target, from: user, localFileUri: file.uri } as Message);
         } catch (error) {
             const reason = `${stage}失败：${error instanceof Error ? error.message : String(error)}`;
             Alert.alert('文件发送失败', reason);

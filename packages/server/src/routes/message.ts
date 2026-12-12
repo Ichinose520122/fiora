@@ -1,6 +1,7 @@
 /* eslint-disable no-await-in-loop */
 /* eslint-disable no-restricted-syntax */
 import assert, { AssertionError } from 'assert';
+import { createHash } from 'crypto';
 import { Types } from '@fiora/database/mongoose';
 import { Expo, ExpoPushErrorTicket } from 'expo-server-sdk';
 
@@ -9,6 +10,7 @@ import logger from '@fiora/utils/logger';
 import User from '@fiora/database/mongoose/models/user';
 import Group from '@fiora/database/mongoose/models/group';
 import Message, {
+    ClientCommand,
     handleInviteV2Message,
     handleInviteV2Messages,
     MessageDocument,
@@ -87,12 +89,11 @@ async function pushNotification(
  * @param ctx Context
  */
 export async function sendMessage(ctx: Context<SendMessageData>, options: { literalText?: boolean; bridgeKey?: string } = {}) {
-    const disableSendMessage = await Redis.get(DisableSendMessageKey);
+    const [disableSendMessage, disableNewUserSendMessage] = await Promise.all([
+        Redis.get(DisableSendMessageKey), Redis.get(DisableNewUserSendMessageKey),
+    ]);
     assert(disableSendMessage !== 'true' || ctx.socket.isAdmin, '全员禁言中');
 
-    const disableNewUserSendMessage = await Redis.get(
-        DisableNewUserSendMessageKey,
-    );
     if (disableNewUserSendMessage === 'true') {
         const user = await User.findById(ctx.socket.user);
         const isNewUser =
@@ -117,15 +118,59 @@ export async function sendMessage(ctx: Context<SendMessageData>, options: { lite
         to,
     );
 
+    if (type === 'text') assert(content.length <= 2048, '消息长度过长');
+    const { requestId } = ctx.data;
+    let clientKey = '';
+    let digest = '';
+    if (!options.bridgeKey && requestId !== undefined) {
+        assert(typeof requestId === 'string' && /^[a-zA-Z0-9_-]{12,128}$/.test(requestId), '消息发送编号无效');
+        clientKey = `client:${ctx.socket.user}:${requestId}`;
+        digest = createHash('sha256').update(JSON.stringify([to, type, content])).digest('hex');
+        await Message.init();
+    }
+    const command = type === 'text' && !options.literalText ? content.trim() : '';
+    const pixiv = /^\/\s*pixiv(?:\s|$)/i.test(command)
+        || (/^https:\/\//i.test(command) && !!pixivDirectImage(command));
+    const music = /^\/music(?:\s|$)/.test(command);
+    const commandKey = clientKey && (pixiv || music) ? clientKey : '';
+
+    const user = await User.findOne(
+        { _id: ctx.socket.user },
+        { username: 1, avatar: 1, tag: 1, tagStyle: 1 },
+    );
+    assert(user, '用户不存在');
+    const from = user!.toObject();
+
+    async function receipt(message: MessageDocument) {
+        const result = { _id: message._id, createTime: message.createTime, from, to: message.to,
+            type: message.type, content: message.deleted ? '' : message.content, deleted: message.deleted };
+        if (!result.deleted) await handleInviteV2Message(result);
+        return result;
+    }
+
+    if (commandKey) {
+        try {
+            await ClientCommand.create({ _id: commandKey, digest });
+        } catch (error) {
+            if ((error as { code?: number }).code !== 11000) throw error;
+            const request = await ClientCommand.findById(commandKey).lean();
+            assert(request?.digest === digest, '同一发送编号不能用于不同的消息');
+            assert(request?.count, '命令处理结果尚未确认，请先检查聊天记录');
+            const parts = await Message.find({ bridgeKey: { $regex: `^${commandKey}:` } })
+                .sort({ createTime: 1, _id: 1 }).limit(request!.count!).lean();
+            assert(parts.length === request!.count, '命令处理结果尚未确认，请先检查聊天记录');
+            const [first, ...additionalMessages] = await Promise.all(parts.map((part) => receipt(part as MessageDocument)));
+            return additionalMessages.length ? { ...first, additionalMessages } : first;
+        }
+    }
+
     let messageContent = content;
     let pixivImages: string[] | undefined;
     if (type === 'text') {
-        assert(messageContent.length <= 2048, '消息长度过长');
-
         const rollRegex = /^-roll( ([0-9]*))?$/;
         if (options.literalText) {
             // Cinema comments are plain text; never execute chat commands here.
-        } else if (/^\/\s*pixiv(?:\s|$)/i.test(messageContent.trim()) || pixivDirectImage(messageContent)) {
+        } else if (pixiv) {
             try {
                 pixivImages = await preparePixivImages(messageContent.trim(), ctx.socket.user);
                 type = 'image';
@@ -142,7 +187,7 @@ export async function sendMessage(ctx: Context<SendMessageData>, options: { lite
         } else if (/^\/watch(?:\s|$)/i.test(messageContent.trim())) {
             type = 'system';
             messageContent = JSON.stringify(_watchInvitation(messageContent));
-        } else if (/^\/music(?:\s|$)/.test(messageContent.trim())) {
+        } else if (music) {
             type = 'system';
             messageContent = JSON.stringify({
                 command: 'music',
@@ -190,44 +235,39 @@ export async function sendMessage(ctx: Context<SendMessageData>, options: { lite
         });
     }
 
-    const user = await User.findOne(
-        { _id: ctx.socket.user },
-        { username: 1, avatar: 1, tag: 1, tagStyle: 1 },
-    );
-    if (!user) {
-        throw new AssertionError({ message: '用户不存在' });
-    }
-
     const batch = pixivImages || [messageContent];
     // The sparse unique index must be ready before accepting retryable bridge writes.
     if (options.bridgeKey) await Message.init();
     const sent: any[] = [];
     const createdAt = Date.now();
+    let privateTargets: string[] | undefined;
     for (let index = 0; index < batch.length; index += 1) {
+        const bridgeKey = commandKey ? `${commandKey}:${index}` : options.bridgeKey || clientKey;
         const document = {
             from: ctx.socket.user,
             to,
             type,
             content: batch[index],
             createTime: new Date(createdAt + index),
-            ...(options.bridgeKey ? { bridgeKey: options.bridgeKey } : {}),
+            ...(bridgeKey ? { bridgeKey } : {}),
+            ...(clientKey && !commandKey ? { requestDigest: digest } : {}),
         } as MessageDocument;
         let message;
         try {
             message = await Message.create(document);
         } catch (error) {
-            if (!options.bridgeKey || (error as { code?: number }).code !== 11000) throw error;
+            if (!bridgeKey || commandKey || (error as { code?: number }).code !== 11000) throw error;
             // A retry after a lost acknowledgement must not create or broadcast a duplicate.
-            const existing = await Message.findOne({ bridgeKey: options.bridgeKey });
+            const existing = await Message.findOne({ bridgeKey });
             if (!existing) throw error;
-            return { _id: existing._id, createTime: existing.createTime, from: user.toObject(),
-                to: existing.to, type: existing.type, content: existing.deleted ? '' : existing.content, deleted: existing.deleted };
+            if (clientKey) assert(existing.requestDigest === digest, '同一发送编号不能用于不同的消息');
+            return receipt(existing);
         }
 
         const messageData = {
             _id: message._id,
             createTime: message.createTime,
-            from: user.toObject(),
+            from,
             to,
             type,
             content: message.content,
@@ -240,11 +280,11 @@ export async function sendMessage(ctx: Context<SendMessageData>, options: { lite
         if (toGroup) {
             ctx.socket.emit(toGroup._id.toString(), 'message', messageData);
 
-            const notifications = await Notification.find({
+            const notifications = index === 0 ? await Notification.find({
                 user: {
                     $in: toGroup.members,
                 },
-            });
+            }) : [];
             const notificationTokens: string[] = [];
             notifications.forEach((notification) => {
                 // Messages sent by yourself don’t push notification to yourself
@@ -263,20 +303,13 @@ export async function sendMessage(ctx: Context<SendMessageData>, options: { lite
                 );
             }
         } else {
-            const targetSockets = await Socket.find({ user: toUser?._id });
-            const targetSocketIdList =
-                targetSockets?.map((socket) => socket.id) || [];
-            if (targetSocketIdList.length) {
-                ctx.socket.emit(targetSocketIdList, 'message', messageData);
+            if (!privateTargets) {
+                const sockets = await Socket.find({ user: { $in: [ctx.socket.user, toUser?._id] } }, { id: 1 });
+                privateTargets = sockets.map((socket) => socket.id);
             }
+            if (privateTargets.length) ctx.socket.emit(privateTargets, 'message', messageData);
 
-            const selfSockets = await Socket.find({ user: ctx.socket.user });
-            const selfSocketIdList = selfSockets?.map((socket) => socket.id) || [];
-            if (selfSocketIdList.length) {
-                ctx.socket.emit(selfSocketIdList, 'message', messageData);
-            }
-
-            const notificationTokens = await Notification.find({ user: toUser });
+            const notificationTokens = index === 0 ? await Notification.find({ user: toUser }) : [];
             if (index === 0 && notificationTokens.length) {
                 pushNotification(
                     notificationTokens.map(({ token }) => token),
@@ -291,6 +324,7 @@ export async function sendMessage(ctx: Context<SendMessageData>, options: { lite
 
         sent.push(messageData);
     }
+    if (commandKey) await ClientCommand.updateOne({ _id: commandKey }, { $set: { count: sent.length } });
     return batch.length > 1 ? { ...sent[0], additionalMessages: sent.slice(1) } : sent[0];
 }
 
@@ -563,10 +597,10 @@ export async function deleteMessage(ctx: Context<{ messageId: string }>) {
         '只能撤回本人的消息',
     );
 
-    if (ctx.socket.isAdmin && !(message.bridgeKey && message.bridgeKey.startsWith('bot:'))) {
+    if (ctx.socket.isAdmin && !message.bridgeKey) {
         await Message.deleteOne({ _id: messageId });
     } else {
-        // Retain bot retry keys even for admin deletion. Clearing content removes
+        // Retain all retry keys even for admin deletion. Clearing content removes
         // the payload while the unique key prevents concurrent retries resurrecting it.
         if (ctx.socket.isAdmin) message.content = '';
         message.deleted = true;

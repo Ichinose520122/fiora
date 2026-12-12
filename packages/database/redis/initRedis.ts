@@ -18,6 +18,10 @@ export default function initRedis() {
 
 const client = initRedis();
 
+export function isRedisReady() {
+    return client.ready;
+}
+
 export const get = promisify(client.get).bind(client);
 
 export const expire = promisify(client.expire).bind(client);

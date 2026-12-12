@@ -13,6 +13,8 @@ import { getSocketIp } from '@fiora/utils/socket';
 import SocketModel, {
     SocketDocument,
 } from '@fiora/database/mongoose/models/socket';
+import { mongoose } from '@fiora/database/mongoose/initMongoDB';
+import { isRedisReady } from '@fiora/database/redis/initRedis';
 
 import seal from './middlewares/seal';
 import frequency from './middlewares/frequency';
@@ -61,6 +63,19 @@ const io = new Server(httpServer, {
 app.use(watchChat(io));
 app.use(botHttp(io));
 installBotGateway(httpServer, io);
+app.use(async (ctx, next) => {
+    if (ctx.path !== '/readyz') return next();
+    if (ctx.method !== 'GET' && ctx.method !== 'HEAD') {
+        ctx.set('Allow', 'GET, HEAD');
+        ctx.status = 405;
+        return;
+    }
+    // Use the drivers' existing connection state so probes issue no extra queries.
+    const ok = mongoose.connection.readyState === 1 && isRedisReady();
+    ctx.set('Cache-Control', 'no-store');
+    ctx.status = ok ? 200 : 503;
+    ctx.body = { ok };
+});
 // Wait for the complete local QQ expression cache before publishing its manifest.
 app.use(async (ctx, next) => {
     if (ctx.path !== '/QQExpression/_index.json') {
