@@ -28,7 +28,7 @@ export async function validateSocketSession(socket: Socket) {
         if (socket.data.sessionExpired) expireSocketSession(socket);
         return false;
     }
-    const user = await User.findById(userId, { tokenVersion: 1 });
+    const user = await User.findById(userId, { tokenVersion: 1, temporaryGroup: 1 });
     // A concurrent password reset may have cleared the session during the query.
     if (
         socket.data.sessionExpired || socket.data.user !== userId ||
@@ -37,5 +37,6 @@ export async function validateSocketSession(socket: Socket) {
         expireSocketSession(socket);
         return false;
     }
+    socket.data.temporaryGroup = user.temporaryGroup?.toString();
     return true;
 }

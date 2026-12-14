@@ -223,6 +223,7 @@ export type User = {
     tag: string;
     tagStyle?: TagStyle;
     isAdmin: boolean;
+    isTemporary?: boolean;
     notificationTokens: string[];
     expressions?: string[];
     createTime: number;

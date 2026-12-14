@@ -62,6 +62,7 @@ export default async function getLinkmanAccess(
         throw new AssertionError({ message: '用户不存在' });
     }
 
+    assert(!user.temporaryGroup, '对方尚未通过管理员认证');
     return {
         group: null,
         user,

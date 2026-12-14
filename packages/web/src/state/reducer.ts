@@ -103,6 +103,7 @@ export interface State {
         tagStyle: TagStyle;
         expressions: string[];
         isAdmin: boolean;
+        isTemporary?: boolean;
     } | null;
     linkmans: LinkmansMap;
     /** 聚焦的联系人 */
@@ -326,6 +327,7 @@ function reducer(state: State = initialState, action: Action): State {
                 groups,
                 friends,
                 isAdmin,
+                isTemporary,
             } = action.payload as SetUserPayload;
             // @ts-ignore
             const linkmans: Linkman[] = [
@@ -374,6 +376,7 @@ function reducer(state: State = initialState, action: Action): State {
                     tagStyle: tagStyle || defaultTagStyle,
                     expressions: expressions || [],
                     isAdmin,
+                    isTemporary,
                 },
                 linkmans: linkmansMap,
                 focus,

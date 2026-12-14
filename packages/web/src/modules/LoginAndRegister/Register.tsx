@@ -12,7 +12,7 @@ import { initOSS } from '../../utils/uploadFile';
 import { Message } from '../../state/reducer';
 import { ActionTypes } from '../../state/action';
 
-/** 邀请码注册 */
+/** 注册正式或临时账号 */
 function Register() {
     const action = useAction();
     const dispatch = useDispatch();
@@ -59,7 +59,7 @@ function Register() {
     return (
         <div className={`${Style.loginRegister} ${Style.register}`}>
             <h2 className={Style.heading}>加入小洛克休息室</h2>
-            <p className={Style.description}>使用林檎分享的通用邀请码</p>
+            <p className={Style.description}>留空邀请码会先进入临时组，管理员认证后即可加入休息室。</p>
             <h3 className={Style.title}>洛克王国 ID</h3>
             <Input
                 className={Style.input}
@@ -75,7 +75,7 @@ function Register() {
                 onChange={setPassword}
                 onEnter={handleRegister}
             />
-            <h3 className={Style.title}>邀请码</h3>
+            <h3 className={Style.title}>邀请码（选填）</h3>
             <Input
                 className={Style.input}
                 type="password"
@@ -88,7 +88,7 @@ function Register() {
                 onClick={handleRegister}
                 type="button"
             >
-                注册并进入休息室
+                {inviteCode.trim() ? '注册并进入休息室' : '注册并进入临时组'}
             </button>
         </div>
     );

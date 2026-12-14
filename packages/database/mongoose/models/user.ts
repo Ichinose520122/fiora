@@ -38,6 +38,8 @@ const UserSchema = new Schema({
     salt: String,
     password: String,
     tokenVersion: { type: Number, default: 0 },
+    // Only pending accounts have this field. Older accounts stay full members.
+    temporaryGroup: { type: Schema.Types.ObjectId, ref: 'Group' },
     avatar: String,
     avatarDecoration: { type: String, enum: ['none', 'orbit', 'bloom', 'cat', 'wings', 'moon', 'laurel', 'butterfly', 'rabbit', 'ribbon', 'ocean'], default: 'none' },
     avatarHeadwear: { type: String, enum: headwearPresets.map((item) => item.id), default: 'auto' },
@@ -79,6 +81,7 @@ export interface UserDocument extends Document {
     password: string;
     /** Incremented whenever the password changes to invalidate older tokens. */
     tokenVersion: number;
+    temporaryGroup?: string;
     /** 头像 */
     avatar: string;
     avatarDecoration: string;

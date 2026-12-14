@@ -11,7 +11,7 @@ import Group from '@fiora/database/mongoose/models/group';
 import Message from '@fiora/database/mongoose/models/message';
 import { sendMessage } from '../src/routes/message';
 import { uploadFile } from '../src/routes/system';
-import { register, login, loginByToken, changePassword, resetUserPassword } from '../src/routes/user';
+import { register, login, loginByToken, changePassword, resetUserPassword, addFriend } from '../src/routes/user';
 import '../src/app';
 
 jest.mock('@fiora/config/server', () => ({
@@ -56,7 +56,7 @@ describe('security regressions', () => {
         (User.findOne as jest.Mock).mockImplementation(async (query, projection) => {
             if (!projection) { return account; }
             // Respect the real token-login projection, including tokenVersion.
-            return Object.keys(projection).reduce((result, key) => ({ ...result, [key]: account[key] }), {
+            return Object.keys(projection).reduce<Record<string, unknown>>((result, key) => ({ ...result, [key]: account[key] }), {
                 _id: account._id, save: jest.fn(), toObject() { return this; },
             });
         });
@@ -106,8 +106,58 @@ describe('security regressions', () => {
         (User.findOne as jest.Mock).mockResolvedValueOnce(null);
         const ctx = context({ username: 'tester', password: 'old-password', inviteCode: 'test-invite', environment: 'test' });
         const result: any = await register(ctx);
+        expect(result.isTemporary).toBe(false);
+        expect(Group.findOne).toHaveBeenCalledWith({ isDefault: true });
         expect(result.groups[0]._id).toBe(groupId);
         expect(ctx.socket.join).toHaveBeenCalledWith(groupId);
+    });
+
+    it.each([undefined, '', '   '])('limits registration without an invite (%p) across both login methods', async inviteCode => {
+        const pendingGroup = { _id: groupId, members: [], save: jest.fn() };
+        (User.findOne as jest.Mock).mockResolvedValueOnce(null);
+        (Group.findOne as jest.Mock).mockResolvedValueOnce(pendingGroup);
+        const data = { username: 'tester', password: 'old-password', environment: 'test', inviteCode };
+        const registered: any = await register(context({ ...data, isAdmin: true, isTemporary: false }));
+        expect(registered).toMatchObject({ isTemporary: true, isAdmin: false, friends: [], groups: [{ _id: groupId }] });
+        expect(pendingGroup).not.toHaveProperty('creator');
+        expect(account.temporaryGroup).toBe(groupId);
+        expect(Group.findOne).toHaveBeenCalledWith({ isTemporary: true, isDefault: { $ne: true } });
+        (Group.find as jest.Mock).mockResolvedValue([pendingGroup]);
+        await expect(login(context(data))).resolves.toMatchObject({ isTemporary: true, friends: [] });
+        await expect(loginByToken(context({ token: registered.token, environment: data.environment })))
+            .resolves.toMatchObject({ isTemporary: true, friends: [] });
+        expect(Group.find).toHaveBeenLastCalledWith(
+            { members: userId, _id: groupId, isTemporary: true }, expect.anything(),
+        );
+    });
+
+    it('never grants full membership when the site has no invite code', async () => {
+        const previous = config.inviteCode;
+        try {
+            config.inviteCode = '';
+            const data = { username: 'tester', password: 'old-password', environment: 'test' };
+            await expect(register(context({ ...data, inviteCode: 'made-up' }))).rejects.toThrow('邀请码无效');
+            (User.findOne as jest.Mock).mockResolvedValueOnce(null);
+            await expect(register(context(data))).resolves.toMatchObject({ isTemporary: true });
+        } finally { config.inviteCode = previous; }
+    });
+
+    it('rejects invalid nonempty codes and observes the registration switch', async () => {
+        const data = { username: 'tester', password: 'old-password', inviteCode: 'wrong' };
+        await expect(register(context(data))).rejects.toThrow('邀请码无效');
+        const previous = config.disableRegister;
+        try {
+            config.disableRegister = true;
+            await expect(register(context({ ...data, inviteCode: '' }))).rejects.toThrow('注册功能已被禁用');
+        } finally { config.disableRegister = previous; }
+    });
+
+    it('also blocks private contact initiated by a full member', async () => {
+        account.temporaryGroup = groupId;
+        const other = '333333333333333333333333';
+        await expect(addFriend(context({ userId }, other))).rejects.toThrow('尚未通过');
+        await expect(sendMessage(context({ to: userId + other, type: 'text', content: 'hello' }, other)))
+            .rejects.toThrow('尚未通过');
     });
 
     it('keeps legacy tokens valid until a password change, then rejects both old token formats', async () => {

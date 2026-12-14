@@ -19,9 +19,15 @@ export default function registerRoutes(
     { onUserChange }: RegisterRoutesOptions = {},
 ) {
     return async ([event, data, cb = defaultCallback]: MiddlewareArgs) => {
+        const authenticating = ['register', 'login', 'loginByToken'].includes(event);
+        if ((authenticating && socket.data.authenticating) || (event === 'register' && socket.data.user)) {
+            cb('当前连接正在登录或已经登录');
+            return;
+        }
         const route = routes[event];
         if (route) {
             try {
+                if (authenticating) socket.data.authenticating = true;
                 const previousUserId = socket.data.user;
                 const ctx: Context<any> = {
                     data,
@@ -57,9 +63,11 @@ export default function registerRoutes(
                 const before = Date.now();
                 const res = await route(ctx);
                 // Close the race between an in-flight login and a password reset.
-                if (['register', 'login', 'loginByToken'].includes(event) && typeof res !== 'string') {
+                if (authenticating && typeof res !== 'string') {
                     try {
-                        if (!(await validateSocketSession(socket))) {
+                        if (!(await validateSocketSession(socket)) ||
+                            Boolean(res?.isTemporary) !== Boolean(socket.data.temporaryGroup)) {
+                            if (!socket.data.sessionExpired) expireSocketSession(socket);
                             cb(SESSION_EXPIRED);
                             return;
                         }
@@ -91,6 +99,8 @@ export default function registerRoutes(
                     logger.error(`[${event}]`, err.message);
                     cb(`Server Error: ${err.message}`);
                 }
+            } finally {
+                if (authenticating) socket.data.authenticating = false;
             }
         } else {
             cb(`Server Error: event [${event}] not exists`);

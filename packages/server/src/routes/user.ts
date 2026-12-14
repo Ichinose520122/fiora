@@ -5,6 +5,7 @@ import jwt from 'jwt-simple';
 import { Types } from '@fiora/database/mongoose';
 
 import config from '@fiora/config/server';
+import approveMembership from '@fiora/database/mongoose/approveMembership';
 import getRandomAvatar from '@fiora/utils/getRandomAvatar';
 import {
     isValidUserTag,
@@ -91,6 +92,18 @@ function generateToken(user: string, environment: string, tokenVersion = 0) {
     );
 }
 
+async function loginGroups(user: UserDocument) {
+    // An operator can bootstrap the first administrator using FIORA_ADMINISTRATOR.
+    if (user.temporaryGroup && (user.isAdmin || config.administrator.includes(String(user._id)))) {
+        await approveMembership(String(user._id));
+        user.temporaryGroup = undefined;
+    }
+    return Group.find(
+        { members: user._id, ...(user.temporaryGroup ? { _id: user.temporaryGroup, isTemporary: true } : {}) },
+        { _id: 1, name: 1, avatar: 1, creator: 1, createTime: 1 },
+    );
+}
+
 /**
  * 处理注册时间不满24小时的用户
  * @param user 用户
@@ -128,7 +141,7 @@ export async function register(
         {
             username: string;
             password: string;
-            inviteCode: string;
+            inviteCode?: string;
         } & Environment
     >,
 ) {
@@ -142,9 +155,9 @@ export async function register(
         browser,
         environment,
     } = ctx.data;
-    assert(username, '洛克王国 ID 不能为空');
-    assert(password, '学号不能为空');
-    assert(config.inviteCode, '注册邀请码尚未配置，请联系管理员');
+    assert(typeof username === 'string' && username.trim(), '洛克王国 ID 不能为空');
+    assert(typeof password === 'string' && password, '学号不能为空');
+    assert(inviteCode === undefined || typeof inviteCode === 'string', '邀请码格式错误');
 
     const registerAttemptKey = getRegisterAttemptIpKey(ctx.socket.ip);
     const registerAttemptCount = parseInt(
@@ -160,10 +173,9 @@ export async function register(
         (registerAttemptCount + 1).toString(),
         Redis.Minute * 10,
     );
-    assert(
-        inviteCode?.trim() === config.inviteCode.trim(),
-        '邀请码无效',
-    );
+    const code = inviteCode?.trim() || '';
+    const isTemporary = !code;
+    assert(isTemporary || code === config.inviteCode?.trim(), '邀请码无效');
 
     const user = await User.findOne({ username });
     assert(!user, '该洛克王国 ID 已存在');
@@ -173,11 +185,10 @@ export async function register(
     );
     assert(parseInt(registeredCountWithin24Hours || '0', 10) < 3, '系统错误');
 
-    const defaultGroup = await Group.findOne({ isDefault: true });
-    if (!defaultGroup) {
-        // TODO: refactor when node types support "Assertion Functions" https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-7.html#assertion-functions
-        throw new AssertionError({ message: '默认群组不存在' });
-    }
+    const defaultGroup = await Group.findOne(
+        isTemporary ? { isTemporary: true, isDefault: { $ne: true } } : { isDefault: true },
+    );
+    if (!defaultGroup) throw new AssertionError({ message: '注册群组尚未就绪，请联系管理员' });
 
     const salt = await bcrypt.genSalt(SALT_ROUNDS);
     const hash = await bcrypt.hash(password, salt);
@@ -189,6 +200,7 @@ export async function register(
             salt,
             password: hash,
             avatar: getRandomAvatar(),
+            ...(isTemporary ? { temporaryGroup: defaultGroup._id } : {}),
             lastLoginIp: ctx.socket.ip,
         } as UserDocument);
     } catch (err) {
@@ -200,7 +212,7 @@ export async function register(
 
     await handleNewUser(newUser, ctx.socket.ip);
 
-    if (!defaultGroup.creator) {
+    if (!isTemporary && !defaultGroup.creator) {
         defaultGroup.creator = newUser._id;
     }
     defaultGroup.members.push(newUser._id);
@@ -238,6 +250,7 @@ export async function register(
         ],
         friends: [],
         token,
+        isTemporary,
         isAdmin: false,
         notificationTokens: [],
     };
@@ -302,13 +315,14 @@ export async function login(
     ctx: Context<{ username: string; password: string } & Environment>,
 ) {
     const { username, password, os, browser, environment } = ctx.data;
-    assert(username, '用户名不能为空');
-    assert(password, '密码不能为空');
+    assert(typeof username === 'string' && username, '用户名不能为空');
+    assert(typeof password === 'string' && password, '密码不能为空');
 
     const user = await User.findOne({ username });
     if (!user) {
         throw new AssertionError({ message: '该用户不存在' });
     }
+    assert(!ctx.socket.user || ctx.socket.user === String(user._id), '切换账号前请重新连接');
 
     const isPasswordCorrect = bcrypt.compareSync(password, user.password);
     assert(isPasswordCorrect, '密码错误');
@@ -319,21 +333,12 @@ export async function login(
     user.lastLoginIp = ctx.socket.ip;
     await user.save();
 
-    const groups = await Group.find(
-        { members: user._id },
-        {
-            _id: 1,
-            name: 1,
-            avatar: 1,
-            creator: 1,
-            createTime: 1,
-        },
-    );
+    const groups = await loginGroups(user);
     groups.forEach((group) => {
         ctx.socket.join(group._id.toString());
     });
 
-    const friends = await Friend.find({ from: user._id }).populate('to', {
+    const friends = user.temporaryGroup ? [] : await Friend.find({ from: user._id }).populate('to', {
         avatar: 1,
         username: 1,
     });
@@ -370,6 +375,7 @@ export async function login(
         friends,
         token,
         isAdmin,
+        isTemporary: Boolean(user.temporaryGroup),
         notificationTokens,
     };
 }
@@ -393,6 +399,7 @@ export async function loginByToken(
 
     assert(Date.now() < payload.expires, 'token已过期');
     assert.equal(environment, payload.environment, '非法登录');
+    assert(!ctx.socket.user || ctx.socket.user === payload.user, '切换账号前请重新连接');
 
     const user = await User.findOne(
         { _id: payload.user },
@@ -405,6 +412,7 @@ export async function loginByToken(
             expressions: 1,
             createTime: 1,
             isAdmin: 1,
+            temporaryGroup: 1,
             tokenVersion: 1,
         },
     );
@@ -423,21 +431,12 @@ export async function loginByToken(
     user.lastLoginIp = ctx.socket.ip;
     await user.save();
 
-    const groups = await Group.find(
-        { members: user._id },
-        {
-            _id: 1,
-            name: 1,
-            avatar: 1,
-            creator: 1,
-            createTime: 1,
-        },
-    );
+    const groups = await loginGroups(user);
     groups.forEach((group: GroupDocument) => {
         ctx.socket.join(group._id.toString());
     });
 
-    const friends = await Friend.find({ from: user._id }).populate('to', {
+    const friends = user.temporaryGroup ? [] : await Friend.find({ from: user._id }).populate('to', {
         avatar: 1,
         username: 1,
     });
@@ -469,6 +468,7 @@ export async function loginByToken(
         groups,
         friends,
         isAdmin,
+        isTemporary: Boolean(user.temporaryGroup),
         notificationTokens,
     };
 }
@@ -553,6 +553,7 @@ export async function addFriend(ctx: Context<{ userId: string }>) {
         throw new AssertionError({ message: '添加好友失败, 用户不存在' });
     }
 
+    assert(!user.temporaryGroup, '对方尚未通过管理员认证');
     const friend = await Friend.find({ from: ctx.socket.user, to: user._id });
     assert(friend.length === 0, '你们已经是好友了');
 

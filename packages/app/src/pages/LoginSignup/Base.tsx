@@ -35,8 +35,8 @@ export default function Base({
 
     async function handlePress() {
         if (submitting.current) return;
-        if (!username.trim() || !password || (invite && !inviteCode.trim())) {
-            Alert.alert('请填写用户名、密码及所需邀请码'); return;
+        if (!username.trim() || !password) {
+            Alert.alert('请填写用户名和密码'); return;
         }
         $username.current!.blur();
         $password.current!.blur();
@@ -78,7 +78,17 @@ export default function Base({
                         autoCapitalize="none"
                         autoComplete="password"
                     />
-                    {invite && <><Label style={styles.label}>邀请码</Label><TextInput value={inviteCode} onChangeText={setInviteCode} style={[styles.input, { color: theme.text, backgroundColor: theme.input, borderColor: theme.border }]} autoCapitalize="none" autoCorrect={false} /></>}
+                    {invite && <>
+                        <Label style={styles.label}>邀请码（选填）</Label>
+                        <TextInput
+                            value={inviteCode}
+                            onChangeText={setInviteCode}
+                            style={[styles.input, { color: theme.text, backgroundColor: theme.input, borderColor: theme.border }]}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                        />
+                        <Text style={{ color: theme.muted, marginTop: 8 }}>留空将进入临时组，管理员认证后即可加入默认群。</Text>
+                    </>}
                 </Form>
                 <Button
                     primary

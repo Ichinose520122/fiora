@@ -46,6 +46,7 @@ function UserInfo({ user }: Props) {
     const [editing, setEditing] = useState(false);
     const linkmans = useLinkmans();
     const self = useSelfId();
+    const pending = useUser()?.isTemporary;
     const conversationId = self && self !== _id ? getFriendId(self, _id) : '';
     const friend = linkmans.find((linkman) => linkman && linkman.type !== 'group' && linkman._id === conversationId);
     const isFriend = friend && friend.type === 'friend';
@@ -140,7 +141,8 @@ function UserInfo({ user }: Props) {
                     {!!user.tag && <View style={{ alignItems: 'center', marginTop: 10 }}><UserTag text={user.tag} tagStyle={user.tagStyle} /></View>}
                 </View>
                 {self === _id && <Button block style={{ marginTop: 24 }} onPress={() => setEditing(true)}><Text style={{ color: theme.text }}>编辑个人资料</Text></Button>}
-                {self !== _id && <View style={styles.buttonContainer}>
+                {self !== _id && pending && <Text>临时用户认证后可添加好友和私聊</Text>}
+                {self !== _id && !pending && <View style={styles.buttonContainer}>
                     {isFriend ? (
                         <>
                             <Button

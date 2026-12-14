@@ -2,6 +2,7 @@ export interface AdminUser {
     _id: string;
     username: string;
     isAdmin: boolean;
+    isTemporary: boolean;
     createTime: string | null;
     lastLoginTime: string | null;
 }

@@ -269,7 +269,7 @@ export async function changeGroupAvatar(
         throw new AssertionError({ message: '群组不存在' });
     }
     assert(
-        group.creator.toString() === ctx.socket.user.toString(),
+        !group.isTemporary && group.creator?.toString() === ctx.socket.user.toString(),
         '只有群主才能修改头像',
     );
 
@@ -294,7 +294,7 @@ export async function changeGroupName(
     }
     assert(group.name !== name, '新群组名不能和之前一致');
     assert(
-        group.creator.toString() === ctx.socket.user.toString(),
+        !group.isTemporary && group.creator?.toString() === ctx.socket.user.toString(),
         '只有群主才能修改头像',
     );
 
@@ -321,7 +321,7 @@ export async function deleteGroup(ctx: Context<{ groupId: string }>) {
         throw new AssertionError({ message: '群组不存在' });
     }
     assert(
-        group.creator.toString() === ctx.socket.user.toString(),
+        !group.isTemporary && group.creator?.toString() === ctx.socket.user.toString(),
         '只有群主才能解散群组',
     );
     assert(group.isDefault !== true, '默认群组不允许解散');

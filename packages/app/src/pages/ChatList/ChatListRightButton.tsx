@@ -4,11 +4,15 @@ import { StyleSheet, TouchableOpacity } from 'react-native';
 import { Actions } from '../../navigation';
 import Dialog from 'react-native-dialog';
 import { createGroup } from '../../service';
+import { useUser } from '../../hooks/useStore';
 import action from '../../state/action';
 
 function ChatListRightButton() {
     const [showDialog, toggleDialog] = useState(false);
     const [groupName, updateGroupName] = useState('');
+
+    const pending = useUser()?.isTemporary;
+    if (pending) return null;
 
     function handleCloseDialog() {
         updateGroupName('');

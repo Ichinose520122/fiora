@@ -5,6 +5,7 @@
 import chalk from 'chalk';
 
 import initMongoDB from '@fiora/database/mongoose/initMongoDB';
+import approveMembership from '../../database/mongoose/approveMembership';
 import User from '../../database/mongoose/models/user';
 
 export async function setAdmin(username: string, enabled = true) {
@@ -21,6 +22,9 @@ export async function setAdmin(username: string, enabled = true) {
         return false;
     }
 
+    if (enabled && user.temporaryGroup) {
+        await approveMembership(String(user._id));
+    }
     user.isAdmin = enabled;
     await user.save();
     console.log(

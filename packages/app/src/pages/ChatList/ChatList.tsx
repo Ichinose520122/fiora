@@ -7,7 +7,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Header, Item, Icon, Input } from '../../components/NativeUI';
 import { Actions } from '../../navigation';
 import Linkman from './Linkman';
-import { useLinkmans } from '../../hooks/useStore';
+import { useLinkmans, useUser } from '../../hooks/useStore';
 import { Linkman as LinkmanType } from '../../types/redux';
 import PageContainer from '../../components/PageContainer';
 import { search } from '../../service';
@@ -18,6 +18,7 @@ export default function ChatList() {
 
     const [searchKeywords, updateSearchKeywords] = useState('');
     const linkmans = useLinkmans();
+    const pending = useUser()?.isTemporary;
 
     async function handleSearch() {
         const result = await search(searchKeywords);
@@ -59,7 +60,9 @@ export default function ChatList() {
 
     return (
         <PageContainer>
-            <Header searchBar rounded noShadow style={styles.searchContainer}>
+            {pending ? (
+                <Text style={{ padding: 18, color: theme.accent }}>临时用户 · 仅限临时组交流，等待管理员认证</Text>
+            ) : <Header searchBar rounded noShadow style={styles.searchContainer}>
                 <Item style={[styles.searchItem, { backgroundColor: theme.input, borderColor: theme.border }]}>
                     <Icon name="ios-search" style={styles.searchIcon} />
                     <Input
@@ -73,7 +76,7 @@ export default function ChatList() {
                         onSubmitEditing={handleSearch}
                     />
                 </Item>
-            </Header>
+            </Header>}
             <View style={{ paddingHorizontal: 18, paddingTop: 5, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Text style={{ fontSize: 13, fontWeight: '600', color: theme.muted }}>最近会话</Text><Text style={{ color: theme.accent, fontSize: 12 }}>{linkmans.length} 个会话</Text></View>
             <ScrollView style={styles.messageList} contentContainerStyle={{ paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
                 {!linkmans.length && <View style={{ margin: 18, padding: 30, alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 24, borderWidth: 1, borderColor: theme.border }}><View style={{ padding: 18, borderRadius: 24, backgroundColor: theme.soft }}><Ionicons name="chatbubbles-outline" size={36} color={theme.accent} /></View><Text style={{ fontWeight: '600', fontSize: 17 }}>从一次对话开始</Text><Text style={{ color: theme.muted, textAlign: 'center', lineHeight: 21 }}>搜索朋友或群组，开启新的聊天。</Text></View>}

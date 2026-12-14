@@ -59,7 +59,28 @@ async function main() {
             inviteCode: process.env.InviteCode,
             os: 'Linux', browser: 'CI', environment: 'web',
         });
+        assert.equal(user.isTemporary, false);
         const room = user.groups[0]._id;
+        // Exercise both registration paths against the same real MongoDB and chat server.
+        const pending = io(fiora, { transports: ['websocket'], reconnection: false });
+        try {
+            const guest = await rpc(pending, 'register', {
+                username: `temp${randomUUID().slice(0, 8)}`, password: randomUUID(),
+                os: 'Linux', browser: 'CI', environment: 'web',
+            });
+            assert.equal(guest.isTemporary, true);
+            assert.equal(guest.groups.length, 1);
+            const waiting = guest.groups[0]._id;
+            assert.notEqual(waiting, room);
+            assert.equal((await rpc(pending, 'sendMessage', { to: waiting, type: 'text', content: 'waiting' })).to, waiting);
+            await assert.rejects(rpc(pending, 'joinGroup', { groupId: room }), /临时用户/);
+            await assert.rejects(rpc(pending, 'getLinkmansLastMessagesV2', { linkmans: [room] }), /临时用户/);
+            await assert.rejects(rpc(pending, 'addFriend', { userId: user._id }), /临时用户/);
+            await assert.rejects(rpc(socket, 'addFriend', { userId: guest._id }), /尚未通过/);
+            await assert.rejects(rpc(socket, 'approveTemporaryUser', { userId: guest._id }), /管理员/);
+        } finally {
+            pending.disconnect();
+        }
         const inviteRequest = { to: room, type: 'text', content: '/watch', requestId: randomUUID() };
         const invitation = await rpc(socket, 'sendMessage', inviteRequest);
         assert.equal((await rpc(socket, 'sendMessage', inviteRequest))._id, invitation._id);

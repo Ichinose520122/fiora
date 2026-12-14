@@ -109,6 +109,32 @@ describe('server/middlewares/isLogin', () => {
         expect(next).toHaveBeenCalled();
     });
 
+    it('restricts pending users even when the client provides other room IDs or forged roles', async () => {
+        const socket = connectedSocket();
+        (User.findById as jest.Mock).mockResolvedValue({ tokenVersion: 0, temporaryGroup: 'waiting' });
+        const denied = ['guest', 'search', 'joinGroup', 'createGroup', 'leaveGroup', 'addFriend',
+            'approveTemporaryUser', 'getAdminUsers', 'getDefaultGroupHistoryMessages',
+            'getDefaultGroupOnlineMembers', 'getGroupBasicInfo', 'getGroupOnlineMembersV2',
+            'sendMessage', 'getLinkmansLastMessagesV2', 'getLinkmanHistoryMessages',
+            'syncLinkmanMessages', 'updateHistory', 'musicAction', 'watchJoin'];
+        for (const event of denied) {
+            const { args, cb, next } = getMiddlewareParams(event, {
+                isAdmin: true, isTemporary: false, groupId: 'other', roomId: 'other',
+                to: 'private', linkmanId: 'other', linkmans: ['waiting', 'other'],
+            });
+            await isLogin(socket)(args, next);
+            expect(next).not.toHaveBeenCalled();
+            expect(cb).toHaveBeenCalledWith(expect.stringContaining('临时用户'));
+        }
+        for (const event of ['sendMessage', 'getLinkmansLastMessagesV2', 'syncLinkmanMessages', 'getGroupOnlineMembers']) {
+            const { args, next } = getMiddlewareParams(event, {
+                groupId: 'waiting', to: 'waiting', linkmanId: 'waiting', linkmans: ['waiting'],
+            });
+            await isLogin(socket)(args, next);
+            expect(next).toHaveBeenCalled();
+        }
+    });
+
     it('fails closed when the database cannot verify the session', async () => {
         (User.findById as jest.Mock).mockRejectedValue(new Error('offline'));
         const { args, cb, next } = getMiddlewareParams('sendMessage');

@@ -28,8 +28,8 @@ export async function assertAdministrator(userId: string) {
 
 export async function assertBotUser(userId: string) {
     assert(identifier(userId), '请选择机器人账号');
-    const user = await User.findById(userId, { username: 1, avatar: 1, isAdmin: 1 }).lean();
-    assert(user && !user.isAdmin && !config.administrator.includes(userId), '机器人必须使用现有非管理员账号');
+    const user = await User.findById(userId, { username: 1, avatar: 1, isAdmin: 1, temporaryGroup: 1 }).lean();
+    assert(user && !user.temporaryGroup && !user.isAdmin && !config.administrator.includes(userId), '机器人必须使用现有非管理员账号');
     assert(!(await Redis.has(getSealUserKey(userId))), '机器人账号已被封禁');
     return user!;
 }
@@ -39,7 +39,7 @@ export async function storedConfig() {
 }
 
 export async function managementResult(value: any, candidate?: string) {
-    const users = await User.find({ isAdmin: { $ne: true }, _id: { $nin: config.administrator } }, { username: 1 }).sort({ username: 1 }).limit(500).lean();
+    const users = await User.find({ temporaryGroup: { $exists: false }, isAdmin: { $ne: true }, _id: { $nin: config.administrator } }, { username: 1 }).sort({ username: 1 }).limit(500).lean();
     const selected = candidate || value.userId;
     if (selected && identifier(selected) && !users.some(user => String(user._id) === selected)) {
         const current = await User.findById(selected, { username: 1 }).lean();

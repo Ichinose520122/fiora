@@ -88,7 +88,7 @@ export async function search(ctx: Context<{ keywords: string }>) {
 
     const escapedKeywords = RegexEscape(keywords);
     const users = await User.find(
-        { username: { $regex: escapedKeywords } },
+        { username: { $regex: escapedKeywords }, temporaryGroup: { $exists: false } },
         { avatar: 1, username: 1 },
     );
     const groups = await Group.find(

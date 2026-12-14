@@ -22,6 +22,7 @@ export default function isAdmin(socket: Socket) {
         'setUiCipher',
         'createUser',
         'getAdminUsers',
+        'approveTemporaryUser',
         'getBotConfig',
         'saveBotConfig',
         'rotateBotApiKey',
