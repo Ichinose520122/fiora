@@ -8,9 +8,9 @@
 
 ```env
 FIORA_JWT_SECRET=保留你原来的值
-FIORA_DOMAIN=chat.nekopara.cc
+FIORA_DOMAIN=chat2.example.com
 DisableRegister=false
-FIORA_INVITE_CODE=nekopara
+FIORA_INVITE_CODE=
 ```
 
 `FIORA_JWT_SECRET` 是登录令牌的签名密钥，不是 MongoDB 密码，也与代理真实 IP 无关。当前 Compose 中 MongoDB 没有设置账号密码，但它只连接内部 Docker 网络、没有公开端口；这次不贸然启用 MongoDB 鉴权，以免造成停机或旧数据无法连接。
@@ -21,27 +21,29 @@ FIORA_INVITE_CODE=nekopara
 FIORA_TRUST_PROXY_HEADERS=true
 ```
 
-你的 Fiora 没有公开 `9200` 端口，只通过同机 Caddy 网络访问，因此可以设为 `true`。前提是 Caddy 必须覆盖客户端传入的 `X-Forwarded-For`；默认的 Caddy `reverse_proxy` 会管理这个请求头。若以后直接公开 9200，必须改回 `false`。
+仅在所有能够访问 `chat:9200` 的来源都可信时启用此项。前提是 Caddy 必须覆盖客户端传入的 `X-Forwarded-For`；默认的 Caddy `reverse_proxy` 会管理这个请求头。若以后直接公开 9200，必须改回 `false`。
 
 ## 2. 第一次加上传目录挂载前，复制容器内旧文件
 
 必须在重建 Fiora 容器前执行，否则新的空目录挂载会暂时遮住镜像或旧容器中的文件：
 
 ```sh
-cd /opt/fiora
+cd /opt/chat
 
 mkdir -p \
   uploads/Avatar \
   uploads/BackgroundImage \
   uploads/FileMessage \
   uploads/GroupAvatar \
-  uploads/ImageMessage
+  uploads/ImageMessage \
+  uploads/QQExpression
 
-container_id=$(docker compose ps -q fiora)
+service=chat  # 旧版服务名为 fiora 时，在替换配置前改为 fiora
+container_id=$(docker compose ps -q "$service")
 public_root=/usr/app/fiora/packages/server/public
 
-for directory in Avatar BackgroundImage FileMessage GroupAvatar ImageMessage; do
-  if docker compose exec -T fiora test -d "$public_root/$directory"; then
+for directory in Avatar BackgroundImage FileMessage GroupAvatar ImageMessage QQExpression; do
+  if docker compose exec -T "$service" test -d "$public_root/$directory"; then
     docker cp \
       "$container_id:$public_root/$directory/." \
       "./uploads/$directory/"
@@ -56,7 +58,7 @@ du -sh uploads/*
 find uploads -type f | wc -l
 ```
 
-不要把整个 `packages/server/public` 挂载出去，否则会遮住镜像中编译好的网页文件。本项目只挂载五个上传子目录。
+不要把整个 `packages/server/public` 挂载出去，否则会遮住镜像中编译好的网页文件。本项目只挂载六个上传子目录。
 
 ## 3. 部署修改后的源码
 
@@ -64,48 +66,49 @@ find uploads -type f | wc -l
 
 ```sh
 docker image tag \
-  ghcr.io/ichinose520122/fiora:custom \
-  ghcr.io/ichinose520122/fiora:before-stability
+  ghcr.io/ichinose520122/fiora:chat \
+  ghcr.io/ichinose520122/fiora:chat-before-stability
 ```
 
-将交付包内容上传到 `/opt/fiora`，保留原来的 `.env`，然后执行：
+如原服务名为 `fiora`，完成备份后使用原 Compose 文件停止该服务。将交付包内容上传到 `/opt/chat`，保留原来的 `.env`，然后执行：
 
 ```sh
-cd /opt/fiora
+cd /opt/chat
+docker network inspect ichinose-proxy >/dev/null 2>&1 || docker network create ichinose-proxy
 sh scripts/setup-storage.sh
 docker compose config --quiet
-docker compose build fiora
+docker compose build chat
 docker compose up -d
 docker compose ps
-docker compose logs --tail=100 fiora
+docker compose logs --tail=100 chat
 ```
 
-确认五个挂载已经生效：
+确认六个挂载已经生效：
 
 ```sh
-docker inspect "$(docker compose ps -q fiora)" \
+docker inspect "$(docker compose ps -q chat)" \
   --format '{{json .Mounts}}'
 ```
 
-输出中应出现五个 `Type: bind`，目标分别是 `Avatar`、`BackgroundImage`、`FileMessage`、`GroupAvatar` 和 `ImageMessage`。
+输出中应出现六个 `Type: bind`，目标分别是 `Avatar`、`BackgroundImage`、`FileMessage`、`GroupAvatar`、`ImageMessage` 和 `QQExpression`。
 
 若需要回退代码镜像：
 
 ```sh
 docker image tag \
-  ghcr.io/ichinose520122/fiora:before-stability \
-  ghcr.io/ichinose520122/fiora:custom
-docker compose up -d --no-deps --force-recreate fiora
+  ghcr.io/ichinose520122/fiora:chat-before-stability \
+  ghcr.io/ichinose520122/fiora:chat
+docker compose up -d --no-deps --force-recreate chat
 ```
 
-MongoDB、Redis 和五个宿主机上传目录不会因回退 Fiora 镜像而被删除。
+MongoDB、Redis 和六个宿主机上传目录不会因回退 Fiora 镜像而被删除。
 
 ## 4. 本地备份
 
 运行：
 
 ```sh
-cd /opt/fiora
+cd /opt/chat
 sh scripts/backup-local.sh
 ```
 
@@ -121,7 +124,7 @@ backups/<UTC 时间>/
 校验某次备份：
 
 ```sh
-cd /opt/fiora/backups/<UTC 时间>
+cd /opt/chat/backups/<UTC 时间>
 sha256sum --check manifest.sha256
 docker compose exec -T mongodb \
   mongorestore --archive --gzip --dryRun \
@@ -143,7 +146,7 @@ docker compose exec -T mongodb \
 
 普通 Cloudflare API Key/API Token 不能直接替代这组 S3 凭据。令牌权限只给备份 Bucket 的 Object Read & Write。
 
-在服务器创建 `/opt/fiora/r2.env`，不要提交到 Git：
+在服务器创建 `/opt/chat/r2.env`，不要提交到 Git：
 
 ```env
 R2_ACCOUNT_ID=
@@ -156,10 +159,10 @@ R2_PREFIX=fiora-backups
 执行：
 
 ```sh
-chmod 600 /opt/fiora/r2.env
-cd /opt/fiora
+chmod 600 /opt/chat/r2.env
+cd /opt/chat
 set -a
-. /opt/fiora/r2.env
+. /opt/chat/r2.env
 set +a
 sh scripts/backup-r2.sh
 ```
@@ -169,7 +172,7 @@ R2 脚本会先生成本地备份并校验 SHA-256，再上传。服务器装有
 每天 03:20 的 cron 示例：
 
 ```cron
-20 3 * * * cd /opt/fiora && set -a && . /opt/fiora/r2.env && set +a && /bin/sh scripts/backup-r2.sh >> /var/log/fiora-backup.log 2>&1
+20 3 * * * cd /opt/chat && set -a && . /opt/chat/r2.env && set +a && /bin/sh scripts/backup-r2.sh >> /var/log/fiora-backup.log 2>&1
 ```
 
 先手工完整执行一次并在 R2 中确认三个文件都存在，再添加 cron。

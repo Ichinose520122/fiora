@@ -38,6 +38,22 @@ Fiora provides two ways to install
 - [Install by source code](https://yinxin630.github.io/fiora/docs/install#how-to-run)
 - [Install by docker](https://yinxin630.github.io/fiora/docs/install#running-on-the-docker)
 
+### Deploy the chat branch with a shared Caddy
+
+The [Compose file](docker-compose.yaml) uses `ghcr.io/ichinose520122/fiora:chat`. The service and network alias are both `chat`. Use a separate project directory such as `/opt/chat` when hosting the `ichinose-custom` branch on the same machine. MongoDB and Redis stay on the project network. Keep the existing Compose project name and volume names during upgrades.
+
+Set `FIORA_DOMAIN=chat2.example.com` and a private, persistent `FIORA_JWT_SECRET` in the local `.env`. Keep existing secrets on upgrades. If migrating from the old service named `fiora`, back up uploads and stop that service with the old Compose file before replacing it. Keep one active Compose file in the directory.
+
+```sh
+docker network inspect ichinose-proxy >/dev/null 2>&1 || docker network create ichinose-proxy
+sh scripts/setup-storage.sh
+docker compose config --quiet
+docker compose pull
+docker compose up -d --no-build
+```
+
+For [ichinose-blog](https://github.com/Ichinose520122/ichinose-blog), add `SITE_3=chat2.example.com,chat,9200` to the blog's `.env` and run `sh deploy/proxy.sh reload` in the blog directory. Use a free slot and the same hostname as `FIORA_DOMAIN`. The main Fiora site keeps its own alias `fiora:9200`.
+
 ## Change Log
 
 You can find the Fiora changelog [on the website](https://yinxin630.github.io/fiora/docs/changelog)
