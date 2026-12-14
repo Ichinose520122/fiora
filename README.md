@@ -170,7 +170,7 @@ NETEASE_API_FALLBACK=
 
 ```sh
 cd /opt/fiora
-docker network inspect caddy-proxy >/dev/null 2>&1 || docker network create caddy-proxy
+docker network inspect ichinose-proxy >/dev/null 2>&1 || docker network create ichinose-proxy
 docker compose config --quiet
 docker compose up -d --build
 docker compose ps
@@ -190,6 +190,10 @@ docker compose up -d --no-build
 
 ### 配置主站 HTTPS
 
+使用 [ichinose-blog](https://github.com/Ichinose520122/ichinose-blog) 统一代理时，主站通过共享网络 `ichinose-proxy` 提供 `fiora:9200`。在博客的 `.env` 中使用空闲编号添加 `SITE_2=chat.example.com,fiora,9200`，域名应与本项目的 `FIORA_DOMAIN` 相同。在博客目录执行 `sh deploy/proxy.sh reload`。该方式只需启动一套 Caddy，无需再配置同域名站点。
+
+同机部署 `chat` 分支时，使用不同目录和 Compose 项目名，第二个站点使用独立域名及 `chat:9200`。两个项目的 MongoDB 和 Redis 分别保留在各自的内部网络。迁移网络时先确认外部网络已创建，再在项目目录执行 `docker compose up -d --no-build` 更新容器网络。
+
 如果当前没有占用 80/443 的反向代理，执行：
 
 ```sh
@@ -199,7 +203,7 @@ docker compose --env-file .env -p fiora-gateway -f deploy/caddy.compose.yaml up 
 
 该命令独立启动 Caddy，主站的 Compose 项目名和数据卷保持不变。Caddy 根据域名申请证书，具体前提见 [Caddy HTTPS 文档](https://caddyserver.com/docs/quick-starts/https)。
 
-**已有 Docker Caddy 的部署应复用现有网关。** 将 Caddy 接入 `caddy-proxy` 网络，在现有 Caddyfile 中添加以下配置并重载：
+**其他已有 Docker Caddy 的部署可复用现有网关。** 将 Caddy 接入 `ichinose-proxy` 网络，在现有 Caddyfile 中添加以下配置并重载：
 
 ```caddyfile
 chat.example.com {
@@ -399,9 +403,9 @@ sh scripts/backup-r2.sh
 
 | 现象 | 检查方向 |
 | --- | --- |
-| 主站 502 | `docker compose ps`、`docker compose logs --tail=100 fiora`；Caddy 与 Fiora 是否同在 `caddy-proxy` |
+| 主站 502 | `docker compose ps`、`docker compose logs --tail=100 fiora`；Caddy 与 Fiora 是否同在 `ichinose-proxy` |
 | HTTPS 证书申请失败 | 域名 A / AAAA 记录、80/443、安全组及是否已有服务占用端口 |
-| 提示 caddy-proxy 网络不存在 | 先执行 `docker network create caddy-proxy` |
+| 提示 ichinose-proxy 网络不存在 | 先执行 `docker network create ichinose-proxy` |
 | 网易云接口不可用 | 国内服务健康状态、HTTPS 连通、主站 URL、两边密钥是否一致；修改环境变量后需 `up -d` 重建容器，单纯 restart 不会更新环境 |
 | 健康检查正常但登录失败 | `/health` 只检查进程；确认是本项目 music-api，检查国内服务日志与平台风控 |
 | 搜索正常但某首无法播放 | 登录状态、会员 / 版权 / 试听限制；尝试其他歌曲，确认浏览器能访问音乐 CDN |

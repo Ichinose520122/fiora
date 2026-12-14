@@ -14,12 +14,12 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     networks:
-      - caddy-proxy
+      - ichinose-proxy
 
 volumes:
   caddy_data:
   caddy_config:
 
 networks:
-  caddy-proxy:
+  ichinose-proxy:
     external: true

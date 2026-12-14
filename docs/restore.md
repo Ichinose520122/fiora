@@ -17,7 +17,7 @@ export COMPOSE_PROJECT_NAME=fiora-restore
 
 (cd "$backup_dir" && sha256sum -c manifest.sha256)
 sh scripts/setup-storage.sh
-docker network inspect caddy-proxy >/dev/null 2>&1 || docker network create caddy-proxy
+docker network inspect ichinose-proxy >/dev/null 2>&1 || docker network create ichinose-proxy
 docker compose up -d --wait mongodb redis
 docker compose exec -T mongodb mongorestore --gzip --archive --nsInclude='fiora.*' --stopOnError \
   < "$backup_dir/mongodb.archive.gz"

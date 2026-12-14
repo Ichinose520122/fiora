@@ -96,7 +96,7 @@ jobs:
               environment:
                 WatchIssuer: http://127.0.0.1:9200
           YAML
-          docker network create caddy-proxy
+          docker network create ichinose-proxy
           docker compose pull mongodb redis
           docker compose -f docker-compose.yaml -f "$RUNNER_TEMP/fiora-watch.compose.yaml" \
             up -d --no-build --pull never --wait --wait-timeout 120

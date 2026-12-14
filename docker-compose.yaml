@@ -106,7 +106,7 @@ services:
       - ./uploads/QQExpression:/usr/app/fiora/packages/server/public/QQExpression
     networks:
       fiora-internal:
-      caddy-proxy:
+      ichinose-proxy:
         aliases:
           - fiora
 
@@ -120,5 +120,5 @@ volumes:
 
 networks:
   fiora-internal:
-  caddy-proxy:
+  ichinose-proxy:
     external: true
