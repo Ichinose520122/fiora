@@ -97,13 +97,13 @@ export default function Chat() {
     }, [focus, isLogin]);
 
     useEffect(() => {
-        if (Actions.currentScene !== 'chat') {
+        if (!linkman || Actions.currentScene !== 'chat') {
             return;
         }
         Actions.refresh({
             title: formatLinkmanName(linkman as Linkman),
         });
-    }, [(linkman as Group).members, (linkman as Friend).isOnline]);
+    }, [(linkman as Group)?.members, (linkman as Friend)?.isOnline]);
 
     async function intervalUpdateHistory() {
         if (isLogin && linkman) {
@@ -144,6 +144,7 @@ export default function Chat() {
         }
     }
 
+    if (!linkman) return null;
     return (
         <PageContainer disableSafeAreaView>
             <KeyboardAvoidingView

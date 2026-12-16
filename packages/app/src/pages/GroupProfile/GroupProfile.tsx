@@ -13,6 +13,7 @@ function GroupProfile() {
     const linkman = useFocusLinkman() as Group;
     const self = useSelfId();
     const pending = useUser()?.isTemporary;
+    if (!linkman) return null;
     const isGroupCreator = linkman.creator === self;
 
     function getOS(os: string) {

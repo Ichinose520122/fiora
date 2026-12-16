@@ -1,6 +1,7 @@
 /* eslint-disable no-await-in-loop */
 /* eslint-disable no-restricted-syntax */
 import assert, { AssertionError } from 'assert';
+import { createHash } from 'crypto';
 import { Types } from '@fiora/database/mongoose';
 import { Expo, ExpoPushErrorTicket } from 'expo-server-sdk';
 
@@ -82,12 +83,27 @@ async function pushNotification(
  * @param ctx Context
  */
 export async function sendMessage(ctx: Context<SendMessageData>) {
-    const disableSendMessage = await Redis.get(DisableSendMessageKey);
-    assert(disableSendMessage !== 'true' || ctx.socket.isAdmin, '全员禁言中');
-
-    const disableNewUserSendMessage = await Redis.get(
-        DisableNewUserSendMessageKey,
+    const { to, content, requestId } = ctx.data;
+    let { type } = ctx.data;
+    const sender = ctx.socket.user;
+    assert(typeof to === 'string' && to, '消息目标不能为空');
+    assert(typeof content === 'string', '消息内容格式错误');
+    assert(
+        ['text', 'image', 'file', 'code', 'inviteV2'].includes(type),
+        '消息类型错误',
     );
+    if (requestId !== undefined) {
+        assert(
+            typeof requestId === 'string' &&
+                /^[a-zA-Z0-9_-]{12,128}$/.test(requestId),
+            '消息发送编号无效',
+        );
+    }
+    const [disableSendMessage, disableNewUserSendMessage] = await Promise.all([
+        Redis.get(DisableSendMessageKey),
+        Redis.get(DisableNewUserSendMessageKey),
+    ]);
+    assert(disableSendMessage !== 'true' || ctx.socket.isAdmin, '全员禁言中');
     if (disableNewUserSendMessage === 'true') {
         const user = await User.findById(ctx.socket.user);
         const isNewUser =
@@ -97,10 +113,6 @@ export async function sendMessage(ctx: Context<SendMessageData>) {
             '新用户禁言中，请稍后再试并友善交流',
         );
     }
-
-    const { to, content } = ctx.data;
-    let { type } = ctx.data;
-    assert(to, 'to不能为空');
 
     const { group: toGroup, user: toUser } = await getLinkmanAccess(
         ctx.socket.user,
@@ -148,12 +160,8 @@ export async function sendMessage(ctx: Context<SendMessageData>) {
             !shareTargetGroup.isTemporary && !toGroup?.isTemporary,
             '临时组不支持邀请',
         );
-        const user = await User.findOne({ _id: ctx.socket.user });
-        if (!user) {
-            throw new AssertionError({ message: '用户不存在' });
-        }
         messageContent = JSON.stringify({
-            inviter: user._id,
+            inviter: sender,
             group: shareTargetGroup._id,
         });
     }
@@ -166,24 +174,49 @@ export async function sendMessage(ctx: Context<SendMessageData>) {
         throw new AssertionError({ message: '用户不存在' });
     }
 
-    const message = await Message.create({
-        from: ctx.socket.user,
-        to,
-        type,
-        content: messageContent,
-    } as MessageDocument);
+    const requestKey = requestId ? sender + ':' + requestId : undefined;
+    const digest = requestKey
+        ? createHash('sha256')
+              .update(JSON.stringify([to, ctx.data.type, content]))
+              .digest('hex')
+        : undefined;
+    // Wait for the sparse unique index, including on an existing installation.
+    if (requestKey) await Message.init();
+    assert(sender === ctx.socket.user, 'token已过期');
+    let message: MessageDocument;
+    let duplicate = false;
+    try {
+        message = await Message.create({
+            from: sender,
+            to,
+            type,
+            content: messageContent,
+            ...(requestKey ? { requestKey, requestDigest: digest } : {}),
+        } as MessageDocument);
+    } catch (error) {
+        if (!requestKey || (error as { code?: number }).code !== 11000)
+            throw error;
+        const existing = await Message.findOne({ requestKey });
+        if (!existing) throw error;
+        assert(
+            existing.requestDigest === digest,
+            '同一发送编号不能用于不同的消息',
+        );
+        message = existing;
+        duplicate = true;
+    }
 
     const messageData = {
         _id: message._id,
         createTime: message.createTime,
         from: user.toObject(),
-        to,
-        type,
-        content: message.content,
+        to: message.to,
+        type: message.type,
+        content: message.deleted ? '' : message.content,
+        deleted: message.deleted,
     };
-    if (type === 'inviteV2') {
-        await handleInviteV2Message(messageData);
-    }
+    await handleInviteV2Message(messageData);
+    if (duplicate) return messageData;
 
     if (toGroup) {
         ctx.socket.emit(toGroup._id.toString(), 'message', messageData);
@@ -205,7 +238,7 @@ export async function sendMessage(ctx: Context<SendMessageData>) {
             // Messages sent by yourself don’t push notification to yourself
             if (
                 !notification.user ||
-                notification.user._id.toString() === ctx.socket.user.toString()
+                notification.user._id.toString() === sender
             ) {
                 return;
             }
@@ -219,17 +252,16 @@ export async function sendMessage(ctx: Context<SendMessageData>) {
             );
         }
     } else {
-        const targetSockets = await Socket.find({ user: toUser?._id });
-        const targetSocketIdList =
-            targetSockets?.map((socket) => socket.id) || [];
-        if (targetSocketIdList.length) {
-            ctx.socket.emit(targetSocketIdList, 'message', messageData);
-        }
-
-        const selfSockets = await Socket.find({ user: ctx.socket.user });
-        const selfSocketIdList = selfSockets?.map((socket) => socket.id) || [];
-        if (selfSocketIdList.length) {
-            ctx.socket.emit(selfSocketIdList, 'message', messageData);
+        const sockets = await Socket.find(
+            { user: { $in: [sender, toUser?._id] } },
+            { id: 1 },
+        );
+        if (sockets.length) {
+            ctx.socket.emit(
+                sockets.map((socket) => socket.id),
+                'message',
+                messageData,
+            );
         }
 
         const notificationTokens = await Notification.find({ user: toUser });
@@ -241,7 +273,7 @@ export async function sendMessage(ctx: Context<SendMessageData>) {
         }
     }
 
-    await createOrUpdateHistory(ctx.socket.user.toString(), to, message._id);
+    await createOrUpdateHistory(sender, to, message._id);
 
     return messageData;
 }
@@ -374,7 +406,10 @@ export async function getLinkmanHistoryMessages(
     ctx: Context<{ linkmanId: string; existCount: number }>,
 ) {
     const { linkmanId, existCount } = ctx.data;
-    assert(Number.isInteger(existCount) && existCount >= 0, '无效的历史消息位置');
+    assert(
+        Number.isInteger(existCount) && existCount >= 0,
+        '无效的历史消息位置',
+    );
     await getLinkmanAccess(ctx.socket.user, linkmanId);
 
     const messages = await Message.find(
@@ -405,7 +440,10 @@ export async function getDefaultGroupHistoryMessages(
     ctx: Context<{ existCount: number }>,
 ) {
     const { existCount } = ctx.data;
-    assert(Number.isInteger(existCount) && existCount >= 0, '无效的历史消息位置');
+    assert(
+        Number.isInteger(existCount) && existCount >= 0,
+        '无效的历史消息位置',
+    );
 
     const group = await Group.findOne({ isDefault: true });
     if (!group) {
@@ -454,9 +492,11 @@ export async function deleteMessage(ctx: Context<{ messageId: string }>) {
         '只能撤回本人的消息',
     );
 
-    if (ctx.socket.isAdmin) {
+    if (ctx.socket.isAdmin && !message.requestKey) {
         await Message.deleteOne({ _id: messageId });
     } else {
+        // Keep the unique key so a late retry cannot resurrect a removed message.
+        message.content = '';
         message.deleted = true;
         await message.save();
     }

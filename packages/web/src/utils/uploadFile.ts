@@ -1,9 +1,13 @@
 import * as OSS from 'ali-oss';
 import fetch from './fetch';
 
-let ossClient: OSS;
+let ossClient: OSS | undefined;
+let refreshTimer: ReturnType<typeof setInterval> | undefined;
 let endpoint = '/';
 export async function initOSS() {
+    if (refreshTimer) clearInterval(refreshTimer);
+    ossClient = undefined;
+    endpoint = '/';
     const [, token] = await fetch('getSTS');
     if (token?.enable) {
         // @ts-ignore
@@ -19,7 +23,7 @@ export async function initOSS() {
         }
 
         const OneHour = 1000 * 60 * 60;
-        setInterval(async () => {
+        refreshTimer = setInterval(async () => {
             const [, refreshToken] = await fetch('getSTS');
             if (refreshToken?.enable) {
                 // @ts-ignore

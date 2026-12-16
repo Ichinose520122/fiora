@@ -67,14 +67,16 @@ export default function Base({
                     />
                     {signup && (
                         <>
-                            <Label style={styles.label}>邀请码（选填）</Label>
+                            <Label style={styles.label}>邀请码</Label>
                             <TextInput
                                 style={styles.input}
                                 secureTextEntry
                                 autoCapitalize="none"
                                 onChangeText={setInviteCode}
                             />
-                            <Text>留空将进入临时组，等待管理员认证。</Text>
+                            <Text>
+                                开放临时注册时，可留空邀请码进入临时组等待认证。
+                            </Text>
                         </>
                     )}
                 </Form>

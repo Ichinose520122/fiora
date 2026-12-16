@@ -37,6 +37,7 @@ const DEFAULT_GROUP_NAME = '休息室';
     // Never repurpose an existing user-created group with the same display name.
     if (
         !config.disableRegister &&
+        config.enableTemporaryUser &&
         !(await Group.exists({ isTemporary: true }))
     ) {
         let name = '临时组';
@@ -57,8 +58,9 @@ const DEFAULT_GROUP_NAME = '休息室';
         );
     }
 
-    app.listen(config.port, async () => {
-        await Socket.deleteMany({}); // 删除Socket表所有历史数据
+    // Clear stale connections before accepting new ones.
+    await Socket.deleteMany({});
+    app.listen(config.port, () => {
         logger.info(`>>> server listen on http://localhost:${config.port}`);
     });
 

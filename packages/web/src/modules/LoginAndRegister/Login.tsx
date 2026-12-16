@@ -23,7 +23,7 @@ function Login() {
     async function handleLogin() {
         const user = await login(
             username.trim(),
-            password.trim(),
+            password,
             platform.os?.family,
             platform.name,
             platform.description,

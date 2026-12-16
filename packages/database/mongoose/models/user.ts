@@ -14,6 +14,7 @@ const UserSchema = new Schema({
     },
     salt: String,
     password: String,
+    tokenVersion: { type: Number, default: 0 },
     // Existing accounts have no temporaryGroup and remain full members.
     temporaryGroup: { type: Schema.Types.ObjectId, ref: 'Group' },
     avatar: String,
@@ -47,6 +48,7 @@ export interface UserDocument extends Document {
     salt: string;
     /** 加密的密码 */
     password: string;
+    tokenVersion: number;
     temporaryGroup?: string;
     /** 头像 */
     avatar: string;

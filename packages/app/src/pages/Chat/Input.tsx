@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 
 import action from '../../state/action';
-import fetch from '../../utils/fetch';
+import { sendMessage as submitMessage } from '../../service';
 import { isiOS } from '../../utils/platform';
 import expressions from '../../utils/expressions';
 
@@ -53,7 +53,8 @@ export default function Input({ onHeightChange }: Props) {
     }
 
     function addSelfMessage(type: string, content: string) {
-        const _id = focus + Date.now();
+        const _id =
+            focus + Date.now() + '_' + Math.random().toString(36).slice(2);
         const newMessage: Message = {
             _id,
             type,
@@ -78,12 +79,16 @@ export default function Input({ onHeightChange }: Props) {
     }
 
     async function sendMessage(localId: string, type: string, content: string) {
-        const [err, res] = await fetch('sendMessage', {
-            to: focus,
+        const [err, res] = await submitMessage(
+            focus,
             type,
             content,
-        });
-        if (!err) {
+            localId,
+            user._id,
+        );
+        if (err || !res?._id) {
+            action.deleteLinkmanMessage(focus, localId);
+        } else {
             res.loading = false;
             action.updateSelfMessage(focus, localId, res);
         }
@@ -126,10 +131,12 @@ export default function Input({ onHeightChange }: Props) {
     }
 
     async function handleClickImage() {
-        const currentPermission = await ImagePicker.getMediaLibraryPermissionsAsync();
+        const currentPermission =
+            await ImagePicker.getMediaLibraryPermissionsAsync();
         if (currentPermission.accessPrivileges === 'none') {
             if (currentPermission.canAskAgain) {
-                const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+                const permission =
+                    await ImagePicker.requestMediaLibraryPermissionsAsync();
                 if (permission.accessPrivileges === 'none') {
                     return;
                 }
@@ -143,21 +150,12 @@ export default function Input({ onHeightChange }: Props) {
             base64: true,
         });
 
-        if (!result.cancelled) {
-            const id = addSelfMessage(
-                'image',
-                `${result.uri}?width=${result.width}&height=${result.height}`,
-            );
-            const key = `ImageMessage/${user._id}_${Date.now()}`;
-            const imageUrl = await uploadFile(
-                result.base64 as string,
-                key,
-                true,
-            );
-            sendMessage(
-                id,
-                'image',
-                `${imageUrl}?width=${result.width}&height=${result.height}`,
+        if (!result.cancelled && result.base64) {
+            await sendPhoto(
+                result.uri,
+                result.width,
+                result.height,
+                result.base64,
             );
         }
     }
@@ -166,7 +164,8 @@ export default function Input({ onHeightChange }: Props) {
         const currentPermission = await ImagePicker.getCameraPermissionsAsync();
         if (currentPermission.status === 'undetermined') {
             if (currentPermission.canAskAgain) {
-                const permission = await ImagePicker.requestCameraPermissionsAsync();
+                const permission =
+                    await ImagePicker.requestCameraPermissionsAsync();
                 if (permission.status === 'undetermined') {
                     return;
                 }
@@ -180,22 +179,36 @@ export default function Input({ onHeightChange }: Props) {
             base64: true,
         });
 
-        if (!result.cancelled) {
-            const id = addSelfMessage(
-                'image',
-                `${result.uri}?width=${result.width}&height=${result.height}`,
+        if (!result.cancelled && result.base64) {
+            await sendPhoto(
+                result.uri,
+                result.width,
+                result.height,
+                result.base64,
             );
-            const key = `ImageMessage/${user._id}_${Date.now()}`;
-            const imageUrl = await uploadFile(
-                result.base64 as string,
-                key,
-                true,
-            );
+        }
+    }
+
+    async function sendPhoto(
+        uri: string,
+        width: number,
+        height: number,
+        base64: string,
+    ) {
+        const id = addSelfMessage(
+            'image',
+            `${uri}?width=${width}&height=${height}`,
+        );
+        const key = `ImageMessage/${user._id}_${Date.now()}`;
+        try {
+            const imageUrl = await uploadFile(base64, key, true);
             sendMessage(
                 id,
                 'image',
-                `${imageUrl}?width=${result.width}&height=${result.height}`,
+                `${imageUrl}?width=${width}&height=${height}`,
             );
+        } catch {
+            action.deleteLinkmanMessage(focus, id);
         }
     }
 

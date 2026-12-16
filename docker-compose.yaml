@@ -47,6 +47,10 @@ services:
       InviteCode: ${FIORA_INVITE_CODE:-}
       AllowOrigin: https://${FIORA_DOMAIN:?FIORA_DOMAIN is required}
       DisableRegister: ${DisableRegister:-false}
+      EnableTemporaryUser: ${FIORA_ENABLE_TEMPORARY_USER:-true}
+      TemporaryMessageLimit: ${FIORA_TEMPORARY_MESSAGE_LIMIT:-15}
+      TemporaryMaxFileSize: ${FIORA_TEMPORARY_MAX_FILE_SIZE:-5}
+      TemporaryDailyUploadMB: ${FIORA_TEMPORARY_DAILY_UPLOAD_MB:-50}
       TrustProxyHeaders: ${FIORA_TRUST_PROXY_HEADERS:-false}
       ALIYUN_OSS: "false"
     expose:

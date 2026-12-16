@@ -2,6 +2,10 @@ import { Socket } from 'socket.io';
 import isLogin, { PLEASE_LOGIN } from '../../src/middlewares/isLogin';
 import { getMiddlewareParams } from '../helpers/middleware';
 
+jest.mock('../../src/utils/socketSession', () => ({
+    validateSocketSession: async () => true,
+}));
+
 describe('server/middlewares/isLogin', () => {
     it('should call service fail when user not login', async () => {
         const socket = {

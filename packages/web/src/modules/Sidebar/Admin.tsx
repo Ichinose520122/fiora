@@ -44,6 +44,7 @@ function Admin(props: AdminProps) {
 
     const [tagUsername, setTagUsername] = useState('');
     const [tag, setTag] = useState('');
+    const [resetPassword, setResetPassword] = useState('');
     const [resetPasswordUsername, setResetPasswordUsername] = useState('');
     const [sealUsername, setSealUsername] = useState('');
     const [sealList, setSealList] = useState({ users: [], ips: [] });
@@ -53,10 +54,7 @@ function Admin(props: AdminProps) {
     const [newUserPassword, setNewUserPassword] = useState('');
 
     async function handleCreateUser() {
-        const user = await createUser(
-            newUsername.trim(),
-            newUserPassword.trim(),
-        );
+        const user = await createUser(newUsername.trim(), newUserPassword);
         if (user) {
             Message.success(`账号 ${user.username} 创建成功`);
             setNewUsername('');
@@ -77,7 +75,10 @@ function Admin(props: AdminProps) {
         }
     }
     useEffect(() => {
-        if (visible) {
+        if (!visible) {
+            setResetPassword('');
+            setNewUserPassword('');
+        } else {
             handleGetSystemConfig();
             handleGetSealList();
         }
@@ -99,9 +100,21 @@ function Admin(props: AdminProps) {
      * 处理重置用户密码操作
      */
     async function handleResetPassword() {
-        const res = await resetUserPassword(resetPasswordUsername);
+        const username = resetPasswordUsername.trim();
+        if (!username || !resetPassword.trim()) {
+            Message.error('请填写用户名和新密码');
+            return;
+        }
+        if (
+            !window.confirm(
+                '确认重置「' + username + '」的密码并退出该账号的所有设备？',
+            )
+        )
+            return;
+        const res = await resetUserPassword(username, resetPassword);
         if (res) {
-            Message.success(`已将该用户的密码重置为:${res.newPassword}`);
+            Message.success('密码已重置，请使用新密码重新登录');
+            setResetPassword('');
             setResetPasswordUsername('');
         }
     }
@@ -251,7 +264,15 @@ function Admin(props: AdminProps) {
                             className={Style.input}
                             value={resetPasswordUsername}
                             onChange={setResetPasswordUsername}
-                            placeholder="要重置密码的用户名"
+                            placeholder="用户名"
+                        />
+                        <Input
+                            className={Style.input}
+                            type="password"
+                            value={resetPassword}
+                            onChange={setResetPassword}
+                            placeholder="新密码"
+                            onEnter={handleResetPassword}
                         />
                         <Button
                             className={Style.button}

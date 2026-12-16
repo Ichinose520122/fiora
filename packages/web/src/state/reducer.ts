@@ -354,6 +354,7 @@ function reducer(state: State = initialState, action: Action): State {
         case ActionTypes.Logout: {
             return {
                 ...initialState,
+                connect: state.connect,
                 status: {
                     ...state.status,
                 },
@@ -577,6 +578,7 @@ function reducer(state: State = initialState, action: Action): State {
 
         case ActionTypes.UpdateMessage: {
             const payload = action.payload as UpdateMessagePayload;
+            if (!state.linkmans[payload.linkmanId]) return state;
 
             let messages = {};
             if (payload.value._id) {

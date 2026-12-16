@@ -80,14 +80,20 @@ Object.keys(routes).forEach((key) => {
     }
 });
 
-io.on('connection', async (socket) => {
+// Finish persistence before Socket.IO tells the client it can log in.
+io.use(async (socket, next) => {
     const ip = getSocketIp(socket, config.trustProxyHeaders);
-    logger.trace(`connection ${socket.id} ${ip}`);
-    await SocketModel.create({
-        id: socket.id,
-        ip,
-    } as SocketDocument);
+    try {
+        await SocketModel.create({ id: socket.id, ip } as SocketDocument);
+    } catch (error) {
+        logger.error('[connection]', error);
+        next(new Error('连接初始化失败，请重试'));
+        return;
+    }
+    next();
+});
 
+io.on('connection', (socket) => {
     socket.on('disconnect', async () => {
         logger.trace(`disconnect ${socket.id}`);
         const disconnectedSocket = await SocketModel.findOneAndDelete({

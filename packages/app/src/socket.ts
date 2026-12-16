@@ -18,8 +18,6 @@ import {
     Message,
     RemoveLinkmanAction,
     RemoveLinkmanActionType,
-    SetGuestAction,
-    SetGuestActionType,
     State,
     Temporary,
     UpdateGroupPropertyAction,
@@ -30,7 +28,8 @@ import {
 } from './types/redux';
 import getFriendId from './utils/getFriendId';
 import platform from './utils/platform';
-import { getStorageValue } from './utils/storage';
+import { Actions } from 'react-native-router-flux';
+import { getStorageValue, removeStorageValue } from './utils/storage';
 
 const { dispatch } = store;
 
@@ -40,6 +39,11 @@ const options = {
 
 const host = 'http://10.132.67.127:9200';
 const socket = IO(host, options);
+// Only retry after this server confirms support and authenticates the account.
+export let retryUserId = '';
+socket.on('messageRetryReady', (userId: string) => {
+    retryUserId = userId;
+});
 
 function fetch<T = any>(
     event: string,
@@ -60,16 +64,6 @@ function fetch<T = any>(
     });
 }
 
-async function guest() {
-    const [err, res] = await fetch('guest', {});
-    if (!err) {
-        dispatch({
-            type: SetGuestActionType,
-            linkmans: [res],
-        } as SetGuestAction);
-    }
-}
-
 socket.on('connect', async () => {
     dispatch({
         type: ConnectActionType,
@@ -88,7 +82,13 @@ socket.on('connect', async () => {
             { toast: false },
         );
         if (err) {
-            guest();
+            if ((await getStorageValue('token')) !== token) return;
+            await removeStorageValue('token');
+            if ((store.getState() as State).user) {
+                Actions.reset('tabs');
+                action.logout();
+                Toast.warning('登录已失效，请重新登录');
+            }
         } else {
             const user = res;
             action.setUser(user);
@@ -104,11 +104,10 @@ socket.on('connect', async () => {
                 action.setLinkmansLastMessages(linkmans);
             }
         }
-    } else {
-        guest();
     }
 });
 socket.on('disconnect', () => {
+    retryUserId = '';
     dispatch({
         type: ConnectActionType,
         value: false,

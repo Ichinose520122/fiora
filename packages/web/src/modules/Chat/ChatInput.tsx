@@ -160,7 +160,8 @@ function ChatInput() {
     }
 
     function addSelfMessage(type: string, content: string) {
-        const _id = focus + Date.now();
+        const _id =
+            focus + Date.now() + '_' + Math.random().toString(36).slice(2);
         const message = {
             _id,
             type,
@@ -204,12 +205,18 @@ function ChatInput() {
         if (linkman.unread > 0) {
             action.setLinkmanProperty(linkman._id, 'unread', 0);
         }
-        const [error, message] = await sendMessage(linkmanId, type, content);
-        if (error) {
-            action.deleteMessage(focus, localId, true);
+        const [error, message] = await sendMessage(
+            linkmanId,
+            type,
+            content,
+            localId,
+            selfId || '',
+        );
+        if (error || !message?._id) {
+            action.deleteMessage(linkmanId, localId, true);
         } else {
             message.loading = false;
-            action.updateMessage(focus, localId, message);
+            action.updateMessage(linkmanId, localId, message);
         }
     }
 
@@ -251,7 +258,7 @@ function ChatInput() {
                 );
             } catch (err) {
                 console.error(err);
-                Message.error('上传图片失败');
+                action.deleteMessage(focus, id, true);
             }
         };
         img.src = url;
@@ -289,7 +296,7 @@ function ChatInput() {
             );
         } catch (err) {
             console.error(err);
-            Message.error('上传文件失败');
+            action.deleteMessage(focus, id, true);
         }
     }
 

@@ -284,8 +284,14 @@ export async function searchExpression(keywords: string) {
  * @param type 消息类型
  * @param content 消息内容
  */
-export async function sendMessage(to: string, type: string, content: string) {
-    return fetch('sendMessage', { to, type, content });
+export async function sendMessage(
+    to: string,
+    type: string,
+    content: string,
+    requestId: string,
+    sender: string,
+) {
+    return fetch('sendMessage', { to, type, content, requestId }, { sender });
 }
 
 /**
@@ -391,8 +397,8 @@ export async function createUser(username: string, password: string) {
  * 重置指定用户的密码
  * @param username 目标用户名
  */
-export async function resetUserPassword(username: string) {
-    const [, res] = await fetch('resetUserPassword', { username });
+export async function resetUserPassword(username: string, newPassword: string) {
+    const [, res] = await fetch('resetUserPassword', { username, newPassword });
     return res;
 }
 

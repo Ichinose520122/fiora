@@ -265,7 +265,9 @@ const reducer = produce((state: State = initialState, action: ActionTypes) => {
                 const targetMessage = targetLinkman.messages.find(
                     (message) => message._id === action.messageId,
                 );
-                if (targetMessage) {
+                if (targetMessage?.loading) {
+                    targetLinkman.messages.splice(targetLinkman.messages.indexOf(targetMessage), 1);
+                } else if (targetMessage) {
                     targetMessage.deleted = true;
                     convertMessage(targetMessage);
                 }

@@ -6,7 +6,7 @@ import { Types } from '@fiora/database/mongoose';
 import config from '@fiora/config/server';
 import approveMembership from '@fiora/database/mongoose/approveMembership';
 import getRandomAvatar from '@fiora/utils/getRandomAvatar';
-import { SALT_ROUNDS } from '@fiora/utils/const';
+import { NAME_REGEXP, SALT_ROUNDS } from '@fiora/utils/const';
 import User, { UserDocument } from '@fiora/database/mongoose/models/user';
 import Group from '@fiora/database/mongoose/models/group';
 import Friend, { FriendDocument } from '@fiora/database/mongoose/models/friend';
@@ -41,11 +41,12 @@ interface Environment {
  * @param user 用户
  * @param environment 客户端环境信息
  */
-function generateToken(user: string, environment: string) {
+function generateToken(user: string, environment: string, tokenVersion = 0) {
     return jwt.encode(
         {
             user,
             environment,
+            tokenVersion,
             expires: Date.now() + config.tokenExpiresTime,
         },
         config.jwtSecret,
@@ -56,22 +57,11 @@ function generateToken(user: string, environment: string) {
  * 处理注册时间不满24小时的用户
  * @param user 用户
  */
-async function handleNewUser(user: UserDocument, ip = '') {
+async function handleNewUser(user: UserDocument) {
     // 将用户添加到新用户列表, 24小时后删除
     if (Date.now() - user.createTime.getTime() < OneDay) {
         const userId = user._id.toString();
         await Redis.set(getNewUserKey(userId), userId, Redis.Day);
-
-        if (ip) {
-            const registeredCount = await Redis.get(
-                getNewRegisteredUserIpKey(ip),
-            );
-            await Redis.set(
-                getNewRegisteredUserIpKey(ip),
-                (parseInt(registeredCount || '0', 10) + 1).toString(),
-                Redis.Day,
-            );
-        }
     }
 }
 
@@ -125,37 +115,31 @@ export async function register(
     const { username, password, inviteCode, os, browser, environment } =
         ctx.data;
     assert(typeof username === 'string' && username.trim(), '用户名不能为空');
-    assert(typeof password === 'string' && password, '密码不能为空');
+    validateNewPassword(password);
     assert(
         inviteCode === undefined || typeof inviteCode === 'string',
         '邀请码格式错误',
     );
 
-    const registerAttemptKey = getRegisterAttemptIpKey(ctx.socket.ip);
-    const registerAttemptCount = parseInt(
-        (await Redis.get(registerAttemptKey)) || '0',
-        10,
-    );
-    assert(registerAttemptCount < 10, '注册尝试次数过多，请 10 分钟后再试');
-    await Redis.set(
-        registerAttemptKey,
-        (registerAttemptCount + 1).toString(),
-        Redis.Minute * 10,
+    assert(
+        await Redis.consume(
+            getRegisterAttemptIpKey(ctx.socket.ip),
+            10,
+            Redis.Minute * 10,
+        ),
+        '注册尝试次数过多，请 10 分钟后再试',
     );
     const code = inviteCode?.trim() || '';
     const isTemporary = !code;
+    assert(!isTemporary || config.enableTemporaryUser, '请输入注册邀请码');
     assert(isTemporary || code === config.inviteCode?.trim(), '邀请码无效');
 
-    const user = await User.findOne({ username });
-    assert(!user, '该用户名已存在');
-
-    const registeredCountWithin24Hours = await Redis.get(
-        getNewRegisteredUserIpKey(ctx.socket.ip),
-    );
     assert(
-        parseInt(registeredCountWithin24Hours || '0', 10) < 3,
-        '该 IP 在 24 小时内的注册名额已用完',
+        NAME_REGEXP.test(username.trim()),
+        '用户名包含不支持的字符或者长度超过限制',
     );
+    const user = await User.findOne({ username: username.trim() });
+    assert(!user, '该用户名已存在');
 
     const initialGroup = await Group.findOne(
         isTemporary
@@ -166,6 +150,14 @@ export async function register(
     if (!initialGroup)
         throw new AssertionError({ message: '注册群组尚未就绪，请联系管理员' });
 
+    assert(
+        await Redis.consume(
+            getNewRegisteredUserIpKey(ctx.socket.ip),
+            3,
+            Redis.Day,
+        ),
+        '该 IP 在 24 小时内的注册名额已用完',
+    );
     const salt = await bcrypt.genSalt(SALT_ROUNDS);
     const hash = await bcrypt.hash(password, salt);
 
@@ -198,7 +190,7 @@ export async function register(
         );
         if (assigned.n) initialGroup.creator = newUser._id;
     }
-    await handleNewUser(newUser, ctx.socket.ip);
+    await handleNewUser(newUser);
 
     const token = generateToken(newUser._id.toString(), environment);
 
@@ -215,6 +207,7 @@ export async function register(
     ctx.socket.temporaryGroup = isTemporary
         ? String(initialGroup._id)
         : undefined;
+    ctx.socket.tokenVersion = newUser.tokenVersion ?? 0;
     ctx.socket.user = String(newUser._id);
     ctx.socket.join(String(initialGroup._id));
     return {
@@ -249,7 +242,7 @@ export async function createUser(
     const username = ctx.data.username?.trim();
     const { password } = ctx.data;
     assert(username, '用户名不能为空');
-    assert(password, '密码不能为空');
+    validateNewPassword(password);
 
     const existUser = await User.findOne({ username });
     assert(!existUser, '该用户名已存在');
@@ -306,12 +299,12 @@ export async function login(
         throw new AssertionError({ message: '该用户不存在' });
     }
 
-    const isPasswordCorrect = bcrypt.compareSync(password, user.password);
+    const isPasswordCorrect = await bcrypt.compare(password, user.password);
     assert(isPasswordCorrect, '密码错误');
 
     return {
         ...(await finishLogin(ctx, user)),
-        token: generateToken(String(user._id), environment),
+        token: generateToken(String(user._id), environment, user.tokenVersion),
     };
 }
 
@@ -345,12 +338,18 @@ export async function loginByToken(
             createTime: 1,
             isAdmin: 1,
             temporaryGroup: 1,
+            tokenVersion: 1,
         },
     );
     if (!user) {
         throw new AssertionError({ message: '用户不存在' });
     }
 
+    // Tokens issued before versioning remain valid until the first password change.
+    assert(
+        (payload.tokenVersion ?? 0) === (user.tokenVersion ?? 0),
+        'token已过期',
+    );
     return finishLogin(ctx, user);
 }
 
@@ -385,6 +384,7 @@ async function finishLogin(ctx: Context<Environment>, user: UserDocument) {
     const isAdmin =
         user.isAdmin || config.administrator.includes(user._id.toString());
     ctx.socket.temporaryGroup = user.temporaryGroup?.toString();
+    ctx.socket.tokenVersion = user.tokenVersion ?? 0;
     ctx.socket.user = String(user._id);
     ctx.socket.isAdmin = isAdmin;
     groups.forEach((group) => ctx.socket.join(String(group._id)));
@@ -525,25 +525,40 @@ export async function changePassword(
     ctx: Context<{ oldPassword: string; newPassword: string }>,
 ) {
     const { oldPassword, newPassword } = ctx.data;
-    assert(newPassword, '新密码不能为空');
+    validateNewPassword(newPassword);
+    assert(typeof oldPassword === 'string' && oldPassword, '旧密码不能为空');
     assert(oldPassword !== newPassword, '新密码不能与旧密码相同');
 
     const user = await User.findOne({ _id: ctx.socket.user });
     if (!user) {
         throw new AssertionError({ message: '用户不存在' });
     }
-    const isPasswordCorrect = bcrypt.compareSync(oldPassword, user.password);
+    const isPasswordCorrect = await bcrypt.compare(oldPassword, user.password);
     assert(isPasswordCorrect, '旧密码不正确');
 
+    return replacePassword(ctx, user, newPassword);
+}
+
+function validateNewPassword(value: string) {
+    assert(typeof value === 'string' && value.trim(), '密码不能为空');
+    assert(Buffer.byteLength(value, 'utf8') <= 72, '密码不能超过 72 字节');
+}
+
+async function replacePassword(
+    ctx: Context<unknown>,
+    user: UserDocument,
+    password: string,
+) {
     const salt = await bcrypt.genSalt(SALT_ROUNDS);
-    const hash = await bcrypt.hash(newPassword, salt);
-
-    user.password = hash;
-    await user.save();
-
-    return {
-        msg: 'ok',
-    };
+    const hash = await bcrypt.hash(password, salt);
+    // Never overwrite a newer password after checking the old one.
+    const updated = await User.updateOne(
+        { _id: user._id, password: user.password },
+        { $set: { password: hash, salt }, $inc: { tokenVersion: 1 } },
+    );
+    assert(updated.n === 1, '密码已发生变更，请重新登录后再试');
+    ctx.socket.invalidateSessions(String(user._id));
+    return { msg: 'ok' };
 }
 
 /**
@@ -574,26 +589,16 @@ export async function changeUsername(ctx: Context<{ username: string }>) {
  * 重置用户密码, 需要管理员权限
  * @param ctx Context
  */
-export async function resetUserPassword(ctx: Context<{ username: string }>) {
-    const { username } = ctx.data;
-    assert(username !== '', 'username不能为空');
-
-    const user = await User.findOne({ username });
-    if (!user) {
-        throw new AssertionError({ message: '用户不存在' });
-    }
-
-    const newPassword = 'helloworld';
-    const salt = await bcrypt.genSalt(SALT_ROUNDS);
-    const hash = await bcrypt.hash(newPassword, salt);
-
-    user.salt = salt;
-    user.password = hash;
-    await user.save();
-
-    return {
-        newPassword,
-    };
+export async function resetUserPassword(
+    ctx: Context<{ username: string; newPassword: string }>,
+) {
+    assert(ctx.socket.isAdmin, '你不是管理员');
+    const { username, newPassword } = ctx.data;
+    assert(typeof username === 'string' && username.trim(), '用户名不能为空');
+    validateNewPassword(newPassword);
+    const user = await User.findOne({ username: username.trim() });
+    if (!user) throw new AssertionError({ message: '用户不存在' });
+    return replacePassword(ctx, user, newPassword);
 }
 
 /**
@@ -664,9 +669,7 @@ export function _invalidateUserOnlineStatusCache(userId?: string) {
     );
 }
 
-export async function getUserOnlineStatus(
-    ctx: Context<{ userId: string }>,
-) {
+export async function getUserOnlineStatus(ctx: Context<{ userId: string }>) {
     const { userId } = ctx.data;
     assert(userId, 'userId不能为空');
     assert(isValid(userId), '不合法的userId');
@@ -678,7 +681,10 @@ export async function getUserOnlineStatus(
         };
     }
 
-    const isOnline = !!(await Socket.findOne({ user: userId }, { _id: 1 }).lean());
+    const isOnline = !!(await Socket.findOne(
+        { user: userId },
+        { _id: 1 },
+    ).lean());
     userOnlineStatusCache[userId] = {
         value: isOnline,
         expireTime: Date.now() + UserOnlineStatusCacheExpireTime,

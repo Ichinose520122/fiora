@@ -68,11 +68,41 @@ export async function getAllSealUser() {
     return allSealUserKeys.map((key) => key.split('-')[1]);
 }
 
+// Check, charge and start the fixed window in one operation across connections.
+const quotaScript = `
+local used = tonumber(redis.call('GET', KEYS[1]) or '0')
+local amount = tonumber(ARGV[1])
+if used + amount > tonumber(ARGV[2]) then return 0 end
+redis.call('INCRBY', KEYS[1], amount)
+if redis.call('TTL', KEYS[1]) < 0 then
+    redis.call('EXPIRE', KEYS[1], ARGV[3])
+end
+return 1
+`;
+
+async function consume(
+    key: string,
+    limit: number,
+    seconds: number,
+    amount = 1,
+) {
+    return new Promise<boolean>((resolve, reject) => {
+        client.eval(
+            [quotaScript, 1, key, amount, limit, seconds],
+            (error, result) => {
+                if (error) reject(error);
+                else resolve(result === 1);
+            },
+        );
+    });
+}
+
 const Minute = 60;
 const Hour = Minute * 60;
 const Day = Hour * 24;
 
 export const Redis = {
+    consume,
     get,
     set,
     has,

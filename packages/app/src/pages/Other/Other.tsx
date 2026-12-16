@@ -15,6 +15,7 @@ import { Linking, StyleSheet } from 'react-native';
 import { Actions } from 'react-native-router-flux';
 import PageContainer from '../../components/PageContainer';
 
+import PasswordDialog from './PasswordDialog';
 import PendingUsers from './PendingUsers';
 import { useIsAdmin, useIsLogin } from '../../hooks/useStore';
 import socket from '../../socket';
@@ -90,6 +91,7 @@ function Other() {
                         fiora v{appInfo.expo.version}
                     </Text>
                 </View>
+                {isLogin && <PasswordDialog admin={isAdmin} />}
                 {isAdmin && <PendingUsers />}
                 <List style={styles.list}>
                     <ListItem

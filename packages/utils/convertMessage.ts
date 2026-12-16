@@ -16,7 +16,7 @@ import WuZeiNiangImage from '@fiora/assets/images/wuzeiniang.gif';
 // }
 
 function convertSystemMessage(message: any) {
-    if (message.type === 'system') {
+    if (message.type === 'system' && !message.deleted) {
         message.from._id = 'system';
         message.from.originUsername = message.from.username;
         message.from.username = '乌贼娘殿下';

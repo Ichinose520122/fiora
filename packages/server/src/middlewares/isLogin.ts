@@ -1,4 +1,5 @@
 import { Socket } from 'socket.io';
+import { SESSION_EXPIRED, validateSocketSession } from '../utils/socketSession';
 
 export const PLEASE_LOGIN = '请登录后再试';
 
@@ -44,15 +45,25 @@ function allowedWhilePending(group: string, event: string, data: any) {
 export default function isLogin(socket: Socket) {
     const noRequireLoginEvent = new Set(['register', 'login', 'loginByToken']);
     return async ([event, data, cb]: MiddlewareArgs, next: MiddlewareNext) => {
-        if (!noRequireLoginEvent.has(event) && !socket.data.user) {
-            cb(PLEASE_LOGIN);
-        } else if (
-            socket.data.temporaryGroup &&
-            !allowedWhilePending(socket.data.temporaryGroup, event, data)
-        ) {
-            cb('临时用户只能在临时组交流，请等待管理员认证');
-        } else {
+        if (socket.data.sessionExpired) {
+            cb(SESSION_EXPIRED);
+            return;
+        }
+        if (!socket.data.user) {
+            if (noRequireLoginEvent.has(event)) next();
+            else cb(PLEASE_LOGIN);
+            return;
+        }
+        try {
+            if (!(await validateSocketSession(socket)))
+                return cb(SESSION_EXPIRED);
+            const group = socket.data.temporaryGroup;
+            if (group && !allowedWhilePending(group, event, data)) {
+                return cb('临时用户只能在临时组交流，请等待管理员认证');
+            }
             next();
+        } catch (error) {
+            cb('登录状态校验失败，请稍后重试');
         }
     };
 }

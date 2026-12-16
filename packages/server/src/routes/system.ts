@@ -6,6 +6,7 @@ import RegexEscape from 'regex-escape';
 import OSS, { STS } from 'ali-oss';
 
 import config from '@fiora/config/server';
+import { MB } from '@fiora/utils/const';
 import logger from '@fiora/utils/logger';
 import User from '@fiora/database/mongoose/models/user';
 import Group from '@fiora/database/mongoose/models/group';
@@ -328,6 +329,13 @@ export async function uploadFile(
     ctx: Context<{ fileName: string; file: any; isBase64?: boolean }>,
 ) {
     try {
+        const { file, isBase64 } = ctx.data;
+        assert(
+            isBase64 ? typeof file === 'string' : Buffer.isBuffer(file),
+            '文件格式错误',
+        );
+        const bytes = isBase64 ? Buffer.from(file, 'base64') : file;
+        assert(bytes.length > 0, '文件不能为空');
         if (ctx.socket.temporaryGroup) {
             const { directory, fileName } = resolveLocalUploadPath(
                 ctx.data.fileName,
@@ -336,6 +344,19 @@ export async function uploadFile(
                 directory !== 'GroupAvatar' &&
                     fileName.startsWith(ctx.socket.user + '_'),
                 '只能上传自己的文件',
+            );
+            assert(
+                bytes.length <= config.temporaryFileMB * MB,
+                '临时用户单个文件不能超过 ' + config.temporaryFileMB + ' MB',
+            );
+            assert(
+                await Redis.consume(
+                    'TemporaryUpload-' + ctx.socket.user,
+                    config.temporaryDailyMB * MB,
+                    Redis.Day,
+                    bytes.length,
+                ),
+                '临时用户 24 小时上传额度已用完',
             );
         }
         if (config.aliyunOSS.enable) {
@@ -347,12 +368,7 @@ export async function uploadFile(
                 region: sts.region,
                 stsToken: sts.SecurityToken,
             });
-            const result = await client.put(
-                ctx.data.fileName,
-                ctx.data.isBase64
-                    ? Buffer.from(ctx.data.file, 'base64')
-                    : ctx.data.file,
-            );
+            const result = await client.put(ctx.data.fileName, bytes);
             if (result.res.status === 200) {
                 return {
                     url: `//${config.aliyunOSS.endpoint}/${result.name}`,
@@ -364,7 +380,7 @@ export async function uploadFile(
         const { directory, directoryPath, fileName, filePath } =
             resolveLocalUploadPath(ctx.data.fileName);
         await fs.promises.mkdir(directoryPath, { recursive: true });
-        await fs.promises.writeFile(filePath, ctx.data.file);
+        await fs.promises.writeFile(filePath, bytes);
         return {
             url: `/${directory}/${fileName}`,
         };

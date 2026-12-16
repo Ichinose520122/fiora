@@ -1,5 +1,10 @@
 import assert from 'assert';
-import User from '@fiora/database/mongoose/models/user';
+import {
+    expireSocketSession,
+    expireUserSessions,
+    validateSocketSession,
+    SESSION_EXPIRED,
+} from '../utils/socketSession';
 import logger from '@fiora/utils/logger';
 import { getSocketIp } from '@fiora/utils/socket';
 import config from '@fiora/config/server';
@@ -19,6 +24,10 @@ export default function registerRoutes(
     { onUserChange }: RegisterRoutesOptions = {},
 ) {
     return async ([event, data, cb = defaultCallback]: MiddlewareArgs) => {
+        if (socket.data.sessionExpired) {
+            cb(SESSION_EXPIRED);
+            return;
+        }
         const authenticating = ['register', 'login', 'loginByToken'].includes(
             event,
         );
@@ -51,13 +60,14 @@ export default function registerRoutes(
                         set temporaryGroup(group: string | undefined) {
                             socket.data.temporaryGroup = group;
                         },
-                        invalidateSessions(userId) {
-                            // Closing the transport lets Socket.IO reconnect with the saved token.
-                            socket.nsp.sockets.forEach((peer) => {
-                                if (peer.data.user === userId)
-                                    peer.conn.close();
-                            });
+                        get tokenVersion() {
+                            return socket.data.tokenVersion;
                         },
+                        set tokenVersion(version: number) {
+                            socket.data.tokenVersion = version;
+                        },
+                        invalidateSessions: (userId) =>
+                            expireUserSessions(socket, userId),
                         get isAdmin() {
                             return socket.data.isAdmin;
                         },
@@ -73,17 +83,20 @@ export default function registerRoutes(
                 };
                 const before = Date.now();
                 const res = await route(ctx);
-                // Approval may have finished before this connection was associated with the user.
-                if (
-                    authenticating &&
-                    socket.data.temporaryGroup &&
-                    !(await User.exists({
-                        _id: socket.data.user,
-                        temporaryGroup: socket.data.temporaryGroup,
-                    }))
-                ) {
-                    socket.conn.close();
-                    return;
+                // A password change or approval can race a login in progress.
+                if (authenticating && typeof res !== 'string') {
+                    try {
+                        if (!(await validateSocketSession(socket))) {
+                            // An approval may also have changed the room during auto-login.
+                            // Let the transport reconnect with the saved token in that case.
+                            if (event !== 'loginByToken') cb(SESSION_EXPIRED);
+                            return;
+                        }
+                    } catch (error) {
+                        expireSocketSession(socket);
+                        throw error;
+                    }
+                    socket.emit('messageRetryReady', socket.data.user);
                 }
                 if (
                     socket.data.user &&

@@ -29,6 +29,11 @@ const options = {
     // reconnectionDelay: 1000,
 };
 const socket = IO(config.server, options);
+// Only retry after this server confirms support and authenticates the account.
+export let retryUserId = '';
+socket.on('messageRetryReady', (userId: string) => {
+    retryUserId = userId;
+});
 
 socket.on('connect', async () => {
     dispatch({ type: ActionTypes.Connect, payload: '' });
@@ -68,7 +73,12 @@ socket.on('connect', async () => {
             });
             return;
         }
+        const currentToken = window.localStorage.getItem('token');
+        if (currentToken && currentToken !== token) return;
         window.localStorage.removeItem('token');
+    }
+    if (store.getState().user) {
+        dispatch({ type: ActionTypes.Logout, payload: {} });
     }
     dispatch({
         type: ActionTypes.SetStatus,
@@ -80,6 +90,7 @@ socket.on('connect', async () => {
 });
 
 socket.on('disconnect', () => {
+    retryUserId = '';
     // @ts-ignore
     dispatch({ type: ActionTypes.Disconnect, payload: null });
 });

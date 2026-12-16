@@ -140,8 +140,9 @@ describe('redux reducer', () => {
             type: ActionTypes.Logout,
             payload: {},
         };
-        const newState = reducer(state, action);
+        const newState = reducer({ ...state, connect: true }, action);
         expect(newState.user).toEqual(null);
+        expect(newState.connect).toBe(true);
     });
 
     it('should update user avatar', () => {

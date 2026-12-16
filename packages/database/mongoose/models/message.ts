@@ -22,6 +22,8 @@ const MessageSchema = new Schema({
         type: String,
         default: '',
     },
+    requestKey: String,
+    requestDigest: String,
     deleted: {
         type: Boolean,
         default: false,
@@ -29,6 +31,7 @@ const MessageSchema = new Schema({
 });
 
 MessageSchema.index({ to: 1, createTime: -1 });
+MessageSchema.index({ requestKey: 1 }, { unique: true, sparse: true });
 
 export interface MessageDocument extends Document {
     /** 发送人 */
@@ -43,6 +46,8 @@ export interface MessageDocument extends Document {
     createTime: Date;
     /** Has it been deleted */
     deleted: boolean;
+    requestKey?: string;
+    requestDigest?: string;
 }
 
 /**
@@ -57,10 +62,11 @@ interface SendMessageData {
     to: string;
     type: string;
     content: string;
+    deleted?: boolean;
 }
 
 export async function handleInviteV2Message(message: SendMessageData) {
-    if (message.type === 'inviteV2') {
+    if (message.type === 'inviteV2' && !message.deleted && message.content) {
         const inviteInfo = JSON.parse(message.content);
         if (inviteInfo.inviter && inviteInfo.group) {
             const [user, group] = await Promise.all([
@@ -80,11 +86,5 @@ export async function handleInviteV2Message(message: SendMessageData) {
 }
 
 export async function handleInviteV2Messages(messages: SendMessageData[]) {
-    return Promise.all(
-        messages.map(async (message) => {
-            if (message.type === 'inviteV2') {
-                await handleInviteV2Message(message);
-            }
-        }),
-    );
+    return Promise.all(messages.map(handleInviteV2Message));
 }

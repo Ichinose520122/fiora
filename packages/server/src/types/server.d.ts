@@ -6,6 +6,7 @@ declare interface Context<T> {
         user: string;
         isAdmin: boolean;
         temporaryGroup?: string;
+        tokenVersion: number;
         invalidateSessions: (userId: string) => void;
         join: (room: string) => void;
         leave: (room: string) => void;
@@ -24,6 +25,7 @@ declare type MiddlewareArgs = Array<any>;
 declare type MiddlewareNext = () => void;
 
 declare interface SendMessageData {
+    requestId?: string;
     /** 消息目标 */
     to: string;
     /** 消息类型 */

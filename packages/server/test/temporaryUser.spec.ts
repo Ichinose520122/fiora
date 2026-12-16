@@ -26,7 +26,12 @@ jest.mock('@fiora/database/mongoose/models/notification', () => ({
     find: jest.fn(),
 }));
 jest.mock('@fiora/database/redis/initRedis', () => ({
-    Redis: { get: jest.fn(), set: jest.fn(), Minute: 60 },
+    Redis: {
+        get: jest.fn(),
+        set: jest.fn(),
+        consume: async () => true,
+        Minute: 60,
+    },
     getNewUserKey: jest.fn(),
     getRegisterAttemptIpKey: jest.fn(),
     getNewRegisteredUserIpKey: jest.fn(),
@@ -34,7 +39,7 @@ jest.mock('@fiora/database/redis/initRedis', () => ({
 jest.mock('bcryptjs', () => ({
     genSalt: jest.fn(),
     hash: jest.fn(),
-    compareSync: () => true,
+    compare: async () => true,
 }));
 
 const id = '111111111111111111111111';
@@ -62,6 +67,7 @@ beforeEach(() => {
     jest.resetAllMocks();
     config.inviteCode = 'valid';
     config.disableRegister = false;
+    config.enableTemporaryUser = true;
     (User.create as jest.Mock).mockResolvedValue(user);
     (Group.updateOne as jest.Mock).mockResolvedValue({ n: 1 });
     (Group.findOne as jest.Mock).mockImplementation((filter) => ({
@@ -106,6 +112,8 @@ it('accepts a valid invitation and rejects invalid and disabled registrations', 
     await expect(register(context({ inviteCode: [] }))).rejects.toThrow(
         '邀请码格式错误',
     );
+    config.enableTemporaryUser = false;
+    await expect(register(context())).rejects.toThrow('请输入注册邀请码');
     config.disableRegister = true;
     await expect(register(context())).rejects.toThrow('禁用');
     await expect(register(context({ inviteCode: 'valid' }))).rejects.toThrow(

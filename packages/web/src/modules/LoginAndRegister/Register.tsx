@@ -22,7 +22,7 @@ function Register() {
     async function handleRegister() {
         const user = await register(
             username.trim(),
-            password.trim(),
+            password,
             inviteCode.trim(),
             platform.os?.family,
             platform.name,
@@ -58,7 +58,7 @@ function Register() {
         <div className={`${Style.loginRegister} ${Style.register}`}>
             <h2 className={Style.heading}>注册账号</h2>
             <p className={Style.description}>
-                不填邀请码将进入临时组，管理员认证后可加入休息室
+                开放临时注册时，可留空邀请码进入临时组等待认证
             </p>
             <h3 className={Style.title}>用户名</h3>
             <Input
@@ -75,7 +75,7 @@ function Register() {
                 onChange={setPassword}
                 onEnter={handleRegister}
             />
-            <h3 className={Style.title}>邀请码（选填）</h3>
+            <h3 className={Style.title}>邀请码</h3>
             <Input
                 className={Style.input}
                 type="password"

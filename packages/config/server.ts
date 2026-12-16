@@ -2,6 +2,11 @@ import ip from 'ip';
 
 const { env } = process;
 
+function positiveInt(value: string | undefined, fallback: number) {
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export default {
     /** 服务端host, 默认为本机ip地址(可能会是局域网地址) */
     host: env.Host || ip.address(),
@@ -50,6 +55,11 @@ export default {
 
     /** 全站通用注册邀请码 */
     inviteCode: env.InviteCode || '',
+
+    enableTemporaryUser: env.EnableTemporaryUser !== 'false',
+    temporaryMessageLimit: positiveInt(env.TemporaryMessageLimit, 15),
+    temporaryFileMB: positiveInt(env.TemporaryMaxFileSize, 5),
+    temporaryDailyMB: positiveInt(env.TemporaryDailyUploadMB, 50),
 
     /** disable user create new group */
     disableCreateGroup: env.DisableCreateGroup
