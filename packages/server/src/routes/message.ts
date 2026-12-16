@@ -144,6 +144,10 @@ export async function sendMessage(ctx: Context<SendMessageData>) {
         if (!shareTargetGroup) {
             throw new AssertionError({ message: '目标群组不存在' });
         }
+        assert(
+            !shareTargetGroup.isTemporary && !toGroup?.isTemporary,
+            '临时组不支持邀请',
+        );
         const user = await User.findOne({ _id: ctx.socket.user });
         if (!user) {
             throw new AssertionError({ message: '用户不存在' });
@@ -184,15 +188,23 @@ export async function sendMessage(ctx: Context<SendMessageData>) {
     if (toGroup) {
         ctx.socket.emit(toGroup._id.toString(), 'message', messageData);
 
-        const notifications = await Notification.find({
-            user: {
-                $in: toGroup.members,
-            },
+        const recipients = Notification.find({
+            user: { $in: toGroup.members },
         });
+        // During approval the default group may already contain a pending account.
+        if (toGroup.isDefault) {
+            recipients.populate({
+                path: 'user',
+                select: '_id',
+                match: { temporaryGroup: { $exists: false } },
+            });
+        }
+        const notifications = await recipients;
         const notificationTokens: string[] = [];
         notifications.forEach((notification) => {
             // Messages sent by yourself don’t push notification to yourself
             if (
+                !notification.user ||
                 notification.user._id.toString() === ctx.socket.user.toString()
             ) {
                 return;

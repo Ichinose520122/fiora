@@ -4,7 +4,7 @@ import { Alert, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Actions } from 'react-native-router-flux';
 import Avatar from '../../components/Avatar';
 import PageContainer from '../../components/PageContainer';
-import { useFocusLinkman, useSelfId } from '../../hooks/useStore';
+import { useFocusLinkman, useSelfId, useUser } from '../../hooks/useStore';
 import { deleteGroup, leaveGroup } from '../../service';
 import action from '../../state/action';
 import { Group } from '../../types/redux';
@@ -12,6 +12,7 @@ import { Group } from '../../types/redux';
 function GroupProfile() {
     const linkman = useFocusLinkman() as Group;
     const self = useSelfId();
+    const pending = useUser()?.isTemporary;
     const isGroupCreator = linkman.creator === self;
 
     function getOS(os: string) {
@@ -41,12 +42,16 @@ function GroupProfile() {
     return (
         <PageContainer>
             <ScrollView style={styles.container}>
-                <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>功能</Text>
-                    <Button danger onPress={handleLeaveGroup}>
-                        <Text>{isGroupCreator ? '解散群组' : '退出群组'}</Text>
-                    </Button>
-                </View>
+                {!pending && (
+                    <View style={styles.section}>
+                        <Text style={styles.sectionTitle}>功能</Text>
+                        <Button danger onPress={handleLeaveGroup}>
+                            <Text>
+                                {isGroupCreator ? '解散群组' : '退出群组'}
+                            </Text>
+                        </Button>
+                    </View>
+                )}
                 <View style={styles.section}>
                     <Text style={styles.sectionTitle}>在线成员</Text>
                     {linkman.members.map((member) => (

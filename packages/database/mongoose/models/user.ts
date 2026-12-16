@@ -14,6 +14,8 @@ const UserSchema = new Schema({
     },
     salt: String,
     password: String,
+    // Existing accounts have no temporaryGroup and remain full members.
+    temporaryGroup: { type: Schema.Types.ObjectId, ref: 'Group' },
     avatar: String,
     tag: {
         type: String,
@@ -33,6 +35,11 @@ const UserSchema = new Schema({
     },
 });
 
+UserSchema.index(
+    { createTime: 1, _id: 1 },
+    { partialFilterExpression: { temporaryGroup: { $exists: true } } },
+);
+
 export interface UserDocument extends Document {
     /** 用户名 */
     username: string;
@@ -40,6 +47,7 @@ export interface UserDocument extends Document {
     salt: string;
     /** 加密的密码 */
     password: string;
+    temporaryGroup?: string;
     /** 头像 */
     avatar: string;
     /** 用户标签 */

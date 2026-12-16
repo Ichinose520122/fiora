@@ -1,4 +1,5 @@
 import assert from 'assert';
+import User from '@fiora/database/mongoose/models/user';
 import logger from '@fiora/utils/logger';
 import { getSocketIp } from '@fiora/utils/socket';
 import config from '@fiora/config/server';
@@ -18,9 +19,20 @@ export default function registerRoutes(
     { onUserChange }: RegisterRoutesOptions = {},
 ) {
     return async ([event, data, cb = defaultCallback]: MiddlewareArgs) => {
+        const authenticating = ['register', 'login', 'loginByToken'].includes(
+            event,
+        );
+        if (
+            authenticating &&
+            (socket.data.authenticating || socket.data.user)
+        ) {
+            cb('当前连接正在登录或已经登录，请重新连接后切换账号');
+            return;
+        }
         const route = routes[event];
         if (route) {
             try {
+                if (authenticating) socket.data.authenticating = true;
                 const previousUserId = socket.data.user;
                 const ctx: Context<any> = {
                     data,
@@ -32,6 +44,19 @@ export default function registerRoutes(
                         },
                         set user(newUserId: string) {
                             socket.data.user = newUserId;
+                        },
+                        get temporaryGroup() {
+                            return socket.data.temporaryGroup;
+                        },
+                        set temporaryGroup(group: string | undefined) {
+                            socket.data.temporaryGroup = group;
+                        },
+                        invalidateSessions(userId) {
+                            // Closing the transport lets Socket.IO reconnect with the saved token.
+                            socket.nsp.sockets.forEach((peer) => {
+                                if (peer.data.user === userId)
+                                    peer.conn.close();
+                            });
                         },
                         get isAdmin() {
                             return socket.data.isAdmin;
@@ -48,6 +73,18 @@ export default function registerRoutes(
                 };
                 const before = Date.now();
                 const res = await route(ctx);
+                // Approval may have finished before this connection was associated with the user.
+                if (
+                    authenticating &&
+                    socket.data.temporaryGroup &&
+                    !(await User.exists({
+                        _id: socket.data.user,
+                        temporaryGroup: socket.data.temporaryGroup,
+                    }))
+                ) {
+                    socket.conn.close();
+                    return;
+                }
                 if (
                     socket.data.user &&
                     socket.data.user !== previousUserId &&
@@ -71,6 +108,8 @@ export default function registerRoutes(
                     logger.error(`[${event}]`, err.message);
                     cb(`Server Error: ${err.message}`);
                 }
+            } finally {
+                if (authenticating) socket.data.authenticating = false;
             }
         } else {
             cb(`Server Error: event [${event}] not exists`);

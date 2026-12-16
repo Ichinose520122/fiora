@@ -87,6 +87,9 @@ const reducer = produce((state: State = initialState, action: ActionTypes) => {
         }
         case SetUserActionType: {
             const currentUserId = (state.user as User)?._id;
+            if (state.user?.isTemporary && !action.user.isTemporary && currentUserId === action.user._id) {
+                state.focus = action.linkmans[0]?._id || '';
+            }
             if (!currentUserId || currentUserId !== action.user._id) {
                 // No user or guest user or different user
                 state.user = action.user;

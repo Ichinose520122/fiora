@@ -57,6 +57,7 @@ export interface Group {
     avatar: string;
     createTime: string;
     creator: string;
+    isTemporary?: boolean;
     onlineMembers: GroupMember[];
 }
 
@@ -97,6 +98,7 @@ export interface State {
         avatar: string;
         tag: string;
         isAdmin: boolean;
+        isTemporary?: boolean;
     } | null;
     linkmans: LinkmansMap;
     /** 聚焦的联系人 */
@@ -307,7 +309,7 @@ function reducer(state: State = initialState, action: Action): State {
         }
 
         case ActionTypes.SetUser: {
-            const { _id, username, avatar, tag, groups, friends, isAdmin } =
+            const { _id, username, avatar, tag, groups, friends, isAdmin, isTemporary } =
                 action.payload as SetUserPayload;
             // @ts-ignore
             const linkmans: Linkman[] = [
@@ -317,12 +319,10 @@ function reducer(state: State = initialState, action: Action): State {
                 ...friends.map(transformFriend),
             ];
 
-            // 如果没登录过, 则将聚焦联系人设置为第一个联系人
-            let { focus } = state;
-            /* istanbul ignore next */
-            if (!state.user && linkmans.length > 0) {
-                focus = linkmans[0]._id;
-            }
+            // 认证后临时组已移除，将焦点切换到新的会话。
+            const focus = linkmans.some((item) => item._id === state.focus)
+                ? state.focus
+                : linkmans[0]?._id || '';
 
             return {
                 ...state,
@@ -332,6 +332,7 @@ function reducer(state: State = initialState, action: Action): State {
                     avatar,
                     tag,
                     isAdmin,
+                    isTemporary,
                 },
                 linkmans: getLinkmansMap(linkmans),
                 focus,
@@ -560,6 +561,8 @@ function reducer(state: State = initialState, action: Action): State {
 
         case ActionTypes.SetLinkmanProperty: {
             const payload = action.payload as SetLinkmanPropertyPayload;
+            // Ignore a late online-status response for a room removed on reconnect.
+            if (!state.linkmans[payload.linkmanId]) return state;
             return {
                 ...state,
                 linkmans: {

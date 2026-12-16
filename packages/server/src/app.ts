@@ -17,6 +17,7 @@ import frequency from './middlewares/frequency';
 import isLogin from './middlewares/isLogin';
 import isAdmin from './middlewares/isAdmin';
 
+import * as adminUsers from './routes/adminUsers';
 import * as userRoutes from './routes/user';
 import * as groupRoutes from './routes/group';
 import * as messageRoutes from './routes/message';
@@ -65,6 +66,7 @@ app.use(
 );
 
 const routes = {
+    ...adminUsers,
     ...userRoutes,
     ...groupRoutes,
     ...messageRoutes,

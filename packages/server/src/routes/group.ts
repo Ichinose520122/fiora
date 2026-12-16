@@ -92,6 +92,10 @@ export async function joinGroup(ctx: Context<{ groupId: string }>) {
     if (!group) {
         throw new AssertionError({ message: '加入群组失败, 群组不存在' });
     }
+    assert(
+        !group.isTemporary || ctx.socket.isAdmin,
+        '临时组仅限待认证用户和管理员加入',
+    );
     assert(group.members.indexOf(ctx.socket.user) === -1, '你已经在群组中');
 
     group.members.push(ctx.socket.user);
@@ -117,6 +121,7 @@ export async function joinGroup(ctx: Context<{ groupId: string }>) {
         avatar: group.avatar,
         createTime: group.createTime,
         creator: group.creator,
+        isTemporary: group.isTemporary,
         messages,
     };
 }
@@ -251,7 +256,8 @@ function getDefaultGroupOnlineMembersWrapper() {
         return cache;
     };
 }
-export const getDefaultGroupOnlineMembers = getDefaultGroupOnlineMembersWrapper();
+export const getDefaultGroupOnlineMembers =
+    getDefaultGroupOnlineMembersWrapper();
 
 /**
  * 修改群头像, 只有群创建者有权限
@@ -269,7 +275,8 @@ export async function changeGroupAvatar(
         throw new AssertionError({ message: '群组不存在' });
     }
     assert(
-        group.creator.toString() === ctx.socket.user.toString(),
+        !group.isTemporary &&
+            group.creator?.toString() === ctx.socket.user.toString(),
         '只有群主才能修改头像',
     );
 
@@ -294,8 +301,9 @@ export async function changeGroupName(
     }
     assert(group.name !== name, '新群组名不能和之前一致');
     assert(
-        group.creator.toString() === ctx.socket.user.toString(),
-        '只有群主才能修改头像',
+        !group.isTemporary &&
+            group.creator?.toString() === ctx.socket.user.toString(),
+        '只有群主才能修改群组名',
     );
 
     const targetGroup = await Group.findOne({ name });
@@ -321,7 +329,8 @@ export async function deleteGroup(ctx: Context<{ groupId: string }>) {
         throw new AssertionError({ message: '群组不存在' });
     }
     assert(
-        group.creator.toString() === ctx.socket.user.toString(),
+        !group.isTemporary &&
+            group.creator?.toString() === ctx.socket.user.toString(),
         '只有群主才能解散群组',
     );
     assert(group.isDefault !== true, '默认群组不允许解散');
@@ -342,6 +351,12 @@ export async function getGroupBasicInfo(ctx: Context<{ groupId: string }>) {
         throw new AssertionError({ message: '群组不存在' });
     }
 
+    assert(
+        !group.isTemporary ||
+            ctx.socket.isAdmin ||
+            group.members.some((member) => String(member) === ctx.socket.user),
+        '你不在该群组中',
+    );
     return {
         _id: group._id,
         name: group.name,

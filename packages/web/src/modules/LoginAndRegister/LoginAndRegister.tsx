@@ -38,7 +38,7 @@ function LoginAndRegister() {
                     type="button"
                     onClick={() => setMode('register')}
                 >
-                    邀请注册
+                    注册
                 </button>
             </div>
             <div className={Style.login}>

@@ -56,8 +56,10 @@ function Register() {
 
     return (
         <div className={`${Style.loginRegister} ${Style.register}`}>
-            <h2 className={Style.heading}>加入休息室</h2>
-            <p className={Style.description}>使用通用邀请码</p>
+            <h2 className={Style.heading}>注册账号</h2>
+            <p className={Style.description}>
+                不填邀请码将进入临时组，管理员认证后可加入休息室
+            </p>
             <h3 className={Style.title}>用户名</h3>
             <Input
                 className={Style.input}
@@ -73,7 +75,7 @@ function Register() {
                 onChange={setPassword}
                 onEnter={handleRegister}
             />
-            <h3 className={Style.title}>邀请码</h3>
+            <h3 className={Style.title}>邀请码（选填）</h3>
             <Input
                 className={Style.input}
                 type="password"

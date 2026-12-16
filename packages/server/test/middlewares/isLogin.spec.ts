@@ -60,3 +60,50 @@ describe('server/middlewares/isLogin', () => {
         expect(next).not.toBeCalled();
     });
 });
+
+describe('pending membership', () => {
+    const guard = isLogin({
+        data: { user: 'visitor', temporaryGroup: 'waiting' },
+    } as Socket);
+    const denied: Array<[string, object]> = [
+        ['joinGroup', { groupId: 'main' }],
+        ['createGroup', {}],
+        ['leaveGroup', { groupId: 'waiting' }],
+        ['addFriend', {}],
+        ['guest', {}],
+        ['search', {}],
+        ['getPendingUsers', {}],
+        ['approveTemporaryUser', {}],
+        ['getDefaultGroupHistoryMessages', {}],
+        ['sendMessage', { to: 'private' }],
+        ['sendMessage', { to: 'waiting', type: 'inviteV2' }],
+        ['getGroupOnlineMembersV2', { groupId: 'main' }],
+        ['getLinkmansLastMessagesV2', { linkmans: ['waiting', 'main'] }],
+        ['getLinkmanHistoryMessages', { linkmanId: 'main' }],
+        ['updateHistory', { linkmanId: 'main' }],
+        ['unknownEvent', {}],
+    ];
+    it.each(denied)(
+        'denies %s outside the waiting room',
+        async (event, data) => {
+            const { args, cb, next } = getMiddlewareParams(event, data);
+            await guard(args, next);
+            expect(cb).toHaveBeenCalledWith(
+                expect.stringContaining('临时用户'),
+            );
+            expect(next).not.toHaveBeenCalled();
+        },
+    );
+    const allowed: Array<[string, object]> = [
+        ['sendMessage', { to: 'waiting', type: 'text' }],
+        ['getLinkmansLastMessagesV2', { linkmans: ['waiting'] }],
+        ['getGroupOnlineMembersV2', { groupId: 'waiting' }],
+        ['getLinkmanHistoryMessages', { linkmanId: 'waiting' }],
+        ['updateHistory', { linkmanId: 'waiting' }],
+    ];
+    it.each(allowed)('allows %s in the waiting room', async (event, data) => {
+        const { args, next } = getMiddlewareParams(event, data);
+        await guard(args, next);
+        expect(next).toHaveBeenCalled();
+    });
+});

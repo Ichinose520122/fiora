@@ -47,6 +47,7 @@ function HeaderBar(props: Props) {
     } = props;
 
     const action = useAction();
+    const temporaryRoom = useSelector((state: State) => state.linkmans[id]?.isTemporary);
     const connectStatus = useSelector((state: State) => state.connect);
     const isLogin = useIsLogin();
     const sidebarVisible = useSelector(
@@ -122,7 +123,7 @@ function HeaderBar(props: Props) {
                 <div
                     className={`${Style.buttonContainer} ${Style.rightButtonContainer}`}
                 >
-                    {type === 'group' && (
+                    {type === 'group' && !temporaryRoom && (
                         <CopyToClipboard
                             text={`${window.location.origin}/invite/group/${id}`}
                         >

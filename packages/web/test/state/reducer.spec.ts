@@ -89,6 +89,30 @@ describe('redux reducer', () => {
         expect(newState.focus).toBe(group._id);
     });
 
+    it('switches focus from the temporary group to the default group on approval', () => {
+        const signIn = (isTemporary: boolean, groupId: string) => ({
+            type: ActionTypes.SetUser,
+            payload: {
+                _id: 'id',
+                username: 'visitor',
+                isTemporary,
+                friends: [],
+                groups: [{ _id: groupId }],
+            },
+        });
+        const pending = reducer(initialState, signIn(true, 'waiting'));
+        expect(pending.user?.isTemporary).toBe(true);
+        const approved = reducer(pending, signIn(false, 'main'));
+        expect(approved.user?.isTemporary).toBe(false);
+        expect(approved.focus).toBe('main');
+        expect(approved.linkmans.waiting).toBeUndefined();
+        const lateResponse = reducer(approved, {
+            type: ActionTypes.SetLinkmanProperty,
+            payload: { linkmanId: 'waiting', key: 'onlineMembers', value: [] },
+        });
+        expect(lateResponse.linkmans.waiting).toBeUndefined();
+    });
+
     it('should update user with payload data', () => {
         const state = {
             user: {

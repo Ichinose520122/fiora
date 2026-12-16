@@ -78,11 +78,17 @@ export async function search(ctx: Context<{ keywords: string }>) {
 
     const escapedKeywords = RegexEscape(keywords);
     const users = await User.find(
-        { username: { $regex: escapedKeywords } },
+        {
+            username: { $regex: escapedKeywords },
+            temporaryGroup: { $exists: false },
+        },
         { avatar: 1, username: 1 },
     );
     const groups = await Group.find(
-        { name: { $regex: escapedKeywords } },
+        {
+            name: { $regex: escapedKeywords },
+            ...(ctx.socket.isAdmin ? {} : { isTemporary: { $ne: true } }),
+        },
         { avatar: 1, name: 1, members: 1 },
     );
 
@@ -285,8 +291,8 @@ type STSResult = {
 };
 
 // eslint-disable-next-line consistent-return
-export async function getSTS(): Promise<STSResult> {
-    if (!config.aliyunOSS.enable) {
+export async function getSTS(ctx?: Context<unknown>): Promise<STSResult> {
+    if (!config.aliyunOSS.enable || ctx?.socket.temporaryGroup) {
         // @ts-ignore
         return {
             enable: false,
@@ -322,6 +328,16 @@ export async function uploadFile(
     ctx: Context<{ fileName: string; file: any; isBase64?: boolean }>,
 ) {
     try {
+        if (ctx.socket.temporaryGroup) {
+            const { directory, fileName } = resolveLocalUploadPath(
+                ctx.data.fileName,
+            );
+            assert(
+                directory !== 'GroupAvatar' &&
+                    fileName.startsWith(ctx.socket.user + '_'),
+                '只能上传自己的文件',
+            );
+        }
         if (config.aliyunOSS.enable) {
             const sts = await getSTS();
             const client = new OSS({

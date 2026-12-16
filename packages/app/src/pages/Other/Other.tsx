@@ -15,7 +15,8 @@ import { Linking, StyleSheet } from 'react-native';
 import { Actions } from 'react-native-router-flux';
 import PageContainer from '../../components/PageContainer';
 
-import { useIsLogin } from '../../hooks/useStore';
+import PendingUsers from './PendingUsers';
+import { useIsAdmin, useIsLogin } from '../../hooks/useStore';
 import socket from '../../socket';
 import action from '../../state/action';
 import { getStorageValue, removeStorageValue } from '../../utils/storage';
@@ -30,6 +31,7 @@ function getIsNight() {
 
 function Other() {
     const isLogin = useIsLogin();
+    const isAdmin = useIsAdmin();
     const [isNight, setIsNight] = useState(getIsNight());
     const [showPrivacyPolicy, togglePrivacyPolicy] = useState(false);
 
@@ -88,6 +90,7 @@ function Other() {
                         fiora v{appInfo.expo.version}
                     </Text>
                 </View>
+                {isAdmin && <PendingUsers />}
                 <List style={styles.list}>
                     <ListItem
                         icon

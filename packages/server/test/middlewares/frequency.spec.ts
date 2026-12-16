@@ -8,7 +8,10 @@ import frequency, {
 } from '../../src/middlewares/frequency';
 import { getMiddlewareParams } from '../helpers/middleware';
 
-jest.mock('@fiora/database/redis/initRedis');
+jest.mock('@fiora/database/redis/initRedis', () => ({
+    ...jest.requireActual('@fiora/database/redis/initRedis'),
+    Redis: { has: jest.fn(), set: jest.fn() },
+}));
 jest.useFakeTimers();
 
 describe('server/middlewares/frequency', () => {
@@ -65,11 +68,7 @@ describe('server/middlewares/frequency', () => {
         await middleware(args, next);
         await middleware(args, next);
         expect(cb).toBeCalledWith(NEW_USER_CALL_SERVICE_FREQUENTLY);
-        expect(Redis.set).toBeCalledWith(
-            expect.any(String),
-            '1',
-            AutoSealDuration,
-        );
+        expect(Redis.set).toBeCalledWith('SealUser-1', '1', AutoSealDuration);
     });
 
     it('should clear count data regularly ', async () => {

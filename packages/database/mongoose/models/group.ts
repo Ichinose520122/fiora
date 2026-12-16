@@ -24,6 +24,7 @@ const GroupSchema = new Schema({
         type: Boolean,
         default: false,
     },
+    isTemporary: Boolean,
     members: [
         {
             type: Schema.Types.ObjectId,
@@ -31,6 +32,11 @@ const GroupSchema = new Schema({
         },
     ],
 });
+
+GroupSchema.index(
+    { isTemporary: 1 },
+    { unique: true, partialFilterExpression: { isTemporary: true } },
+);
 
 export interface GroupDocument extends Document {
     /** 群组名 */
@@ -43,6 +49,7 @@ export interface GroupDocument extends Document {
     creator: string;
     /** 是否为默认群组 */
     isDefault: boolean;
+    isTemporary?: boolean;
     /** 成员 */
     members: string[];
     /** 创建时间 */

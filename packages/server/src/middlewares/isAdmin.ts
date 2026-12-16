@@ -19,6 +19,8 @@ export default function isAdmin(socket: Socket) {
         'toggleNewUserSendMessage',
         'getSystemConfig',
         'createUser',
+        'getPendingUsers',
+        'approveTemporaryUser',
     ]);
     return async ([event, , cb]: MiddlewareArgs, next: MiddlewareNext) => {
         socket.data.isAdmin =

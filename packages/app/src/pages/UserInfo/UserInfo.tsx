@@ -9,6 +9,7 @@ import {
     useIsAdmin,
     useLinkmans,
     useSelfId,
+    useUser,
 } from '../../hooks/useStore';
 import { Linkman } from '../../types/redux';
 import action from '../../state/action';
@@ -41,6 +42,7 @@ function UserInfo({ user }: Props) {
     const isAdmin = useIsAdmin();
     const currentLinkman = useFocusLinkman() as Linkman;
     const self = useSelfId();
+    const pending = useUser()?.isTemporary;
 
     function handleSendMessage() {
         action.setFocus(friend._id);
@@ -126,7 +128,9 @@ function UserInfo({ user }: Props) {
                     <Text style={styles.nick}>{username}</Text>
                 </View>
                 <View style={styles.buttonContainer}>
-                    {isFriend ? (
+                    {pending ? (
+                        <Text>管理员认证后可添加好友和私聊</Text>
+                    ) : isFriend ? (
                         <>
                             <Button
                                 primary

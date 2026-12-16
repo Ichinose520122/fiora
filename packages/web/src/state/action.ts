@@ -50,6 +50,7 @@ export type SetUserPayload = {
     groups: Group[];
     friends: Friend[];
     isAdmin: boolean;
+    isTemporary?: boolean;
 };
 
 export type UpdateUserInfoPayload = Object;

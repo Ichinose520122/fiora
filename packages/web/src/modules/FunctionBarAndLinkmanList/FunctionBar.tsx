@@ -1,5 +1,7 @@
 import React, { useState, useContext, useEffect } from 'react';
 
+import { useSelector } from 'react-redux';
+import { State } from '../../state/reducer';
 import IconButton from '../../components/IconButton';
 import Avatar from '../../components/Avatar';
 import {
@@ -34,6 +36,7 @@ function FunctionBar() {
         groups: [],
     });
 
+    const pending = useSelector((state: State) => state.user?.isTemporary);
     const context = useContext(ShowUserOrGroupInfoContext);
     const placeholder = '搜索群组/用户';
 
@@ -143,6 +146,17 @@ function FunctionBar() {
             );
         }
         return groupsDom;
+    }
+
+    if (pending) {
+        return (
+            <div className={Style.functionBar} role="status">
+                <div>
+                    <strong>临时用户</strong>
+                    <div>仅限临时组交流，等待管理员认证</div>
+                </div>
+            </div>
+        );
     }
 
     return (

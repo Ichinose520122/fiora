@@ -9,10 +9,12 @@ type Props = {
     buttonText: string;
     jumpText: string;
     jumpPage: string;
-    onSubmit: (username: string, password: string) => void;
+    signup?: boolean;
+    onSubmit: (username: string, password: string, inviteCode?: string) => void;
 };
 
 export default function Base({
+    signup,
     buttonText,
     jumpText,
     jumpPage,
@@ -20,6 +22,7 @@ export default function Base({
 }: Props) {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
+    const [inviteCode, setInviteCode] = useState('');
 
     const $username = useRef<TextInput>();
     const $password = useRef<TextInput>();
@@ -27,7 +30,7 @@ export default function Base({
     function handlePress() {
         $username.current!.blur();
         $password.current!.blur();
-        onSubmit(username, password);
+        onSubmit(username.trim(), password, inviteCode.trim());
     }
 
     function handleJump() {
@@ -62,6 +65,18 @@ export default function Base({
                         autoCapitalize="none"
                         autoCompleteType="password"
                     />
+                    {signup && (
+                        <>
+                            <Label style={styles.label}>邀请码（选填）</Label>
+                            <TextInput
+                                style={styles.input}
+                                secureTextEntry
+                                autoCapitalize="none"
+                                onChangeText={setInviteCode}
+                            />
+                            <Text>留空将进入临时组，等待管理员认证。</Text>
+                        </>
+                    )}
                 </Form>
                 <Button
                     primary

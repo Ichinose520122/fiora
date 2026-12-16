@@ -24,10 +24,11 @@ function InviteInfo() {
     const [group, updateGroup] = useState<GroupBasicInfo>();
     const [largerAvatar, toggleLargetAvatar] = useState(false);
     const selfId = useSelector((state: State) => state.user?._id);
+    const pending = useSelector((state: State) => state.user?.isTemporary);
     const hasLinkman = useSelector((state: State) => !!state.linkmans[groupId]);
 
     useEffect(() => {
-        if (!groupId) {
+        if (!groupId || !selfId || pending) {
             return;
         }
         (async () => {
@@ -38,7 +39,7 @@ function InviteInfo() {
                 updateGroup((groupInfo as unknown) as GroupBasicInfo);
             }
         })();
-    }, [groupId]);
+    }, [groupId, selfId, pending]);
 
     function clearInviteId() {
         window.sessionStorage.removeItem('inviteGroupId');
@@ -72,7 +73,7 @@ function InviteInfo() {
     return (
         <Dialog
             className={Style.infoDialog}
-            visible={visible}
+            visible={visible && !!selfId && !pending && !!group}
             onClose={handleClose}
             title="邀请您加入群组"
         >

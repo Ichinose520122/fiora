@@ -34,6 +34,29 @@ const DEFAULT_GROUP_NAME = '休息室';
         await group.save();
     }
 
+    // Never repurpose an existing user-created group with the same display name.
+    if (
+        !config.disableRegister &&
+        !(await Group.exists({ isTemporary: true }))
+    ) {
+        let name = '临时组';
+        for (let suffix = 2; await Group.exists({ name }); suffix += 1) {
+            name = '临时组' + suffix;
+        }
+        await Group.findOneAndUpdate(
+            { isTemporary: true },
+            {
+                $setOnInsert: {
+                    name,
+                    avatar: getRandomAvatar(),
+                    isTemporary: true,
+                    members: [],
+                },
+            },
+            { upsert: true, setDefaultsOnInsert: true },
+        );
+    }
+
     app.listen(config.port, async () => {
         await Socket.deleteMany({}); // 删除Socket表所有历史数据
         logger.info(`>>> server listen on http://localhost:${config.port}`);

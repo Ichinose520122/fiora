@@ -5,6 +5,8 @@ declare interface Context<T> {
         ip: string;
         user: string;
         isAdmin: boolean;
+        temporaryGroup?: string;
+        invalidateSessions: (userId: string) => void;
         join: (room: string) => void;
         leave: (room: string) => void;
         emit: (target: string[] | string, event: string, data: any) => void;

@@ -36,6 +36,7 @@ function UserInfo(props: UserInfoProps) {
 
     const action = useAction();
 
+    const pending = useSelector((state: State) => state.user?.isTemporary);
     const selfId =
         useSelector((state: State) => state.user && state.user._id) || '';
     // 获取好友id
@@ -180,12 +181,12 @@ function UserInfo(props: UserInfoProps) {
                             </p>
                         </div>
                         <div className={Style.info}>
-                            {isFriend ? (
+                            {pending ? <span>临时用户认证后可添加好友和私聊</span> : isFriend ? (
                                 <Button onClick={handleFocusUser}>
                                     发送消息
                                 </Button>
                             ) : null}
-                            {isFriend ? (
+                            {pending ? null : isFriend ? (
                                 <Button
                                     type="danger"
                                     onClick={handleDeleteFriend}

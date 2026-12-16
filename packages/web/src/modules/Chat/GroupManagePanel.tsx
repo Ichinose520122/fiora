@@ -36,6 +36,7 @@ function GroupManagePanel(props: GroupManagePanelProps) {
 
     const action = useAction();
     const isLogin = useIsLogin();
+    const pending = useSelector((state: State) => state.user?.isTemporary);
     const selfId = useSelector((state: State) => state.user?._id);
     const [deleteConfirmDialog, setDialogStatus] = useState(false);
     const [groupName, setGroupName] = useState('');
@@ -158,26 +159,28 @@ function GroupManagePanel(props: GroupManagePanelProps) {
                         </div>
                     ) : null}
 
-                    <div className={Style.block}>
-                        <p className={Style.blockTitle}>功能</p>
-                        {selfId === creator ? (
-                            <Button
-                                className={Style.button}
-                                type="danger"
-                                onClick={() => setDialogStatus(true)}
-                            >
-                                解散群组
-                            </Button>
-                        ) : (
-                            <Button
-                                className={Style.button}
-                                type="danger"
-                                onClick={handleLeaveGroup}
-                            >
-                                退出群组
-                            </Button>
-                        )}
-                    </div>
+                    {!pending && (
+                        <div className={Style.block}>
+                            <p className={Style.blockTitle}>功能</p>
+                            {selfId === creator ? (
+                                <Button
+                                    className={Style.button}
+                                    type="danger"
+                                    onClick={() => setDialogStatus(true)}
+                                >
+                                    解散群组
+                                </Button>
+                            ) : (
+                                <Button
+                                    className={Style.button}
+                                    type="danger"
+                                    onClick={handleLeaveGroup}
+                                >
+                                    退出群组
+                                </Button>
+                            )}
+                        </div>
+                    )}
                     <div className={Style.block}>
                         <p className={Style.blockTitle}>
                             在线成员 &nbsp;<span>{onlineMembers.length}</span>

@@ -19,6 +19,7 @@ export default function Login() {
         });
         if (!err) {
             const user = res;
+            await setStorageValue('token', res.token);
             action.setUser(user);
 
             const linkmanIds = [
@@ -33,7 +34,6 @@ export default function Login() {
             }
 
             Actions.pop();
-            await setStorageValue('token', res.token);
         }
     }
     return (

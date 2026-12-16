@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 import { css } from 'linaria';
 import Style from './Admin.less';
+import PendingUsers from './PendingUsers';
 import Common from './Common.less';
 import Dialog from '../../components/Dialog';
 import Input from '../../components/Input';
@@ -163,6 +164,7 @@ function Admin(props: AdminProps) {
             onClose={onClose}
         >
             <div className={Common.container}>
+                {visible && <PendingUsers />}
                 <div className={Common.block}>
                     <p className={Common.title}>创建账号</p>
                     <div className={Style.inputBlock}>

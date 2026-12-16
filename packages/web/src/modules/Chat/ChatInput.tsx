@@ -418,6 +418,8 @@ function ChatInput() {
             message.startsWith(window.location.origin) &&
             message.match(/\/invite\/group\/[\w\d]+/)
         ) {
+            if (linkman?.isTemporary)
+                return Message.error('临时组不支持发送群邀请');
             const groupId = message.replace(
                 `${window.location.origin}/invite/group/`,
                 '',

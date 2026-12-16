@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 
 import { Header, Item, Icon, Input } from 'native-base';
 import { Actions } from 'react-native-router-flux';
 import Linkman from './Linkman';
-import { useLinkmans } from '../../hooks/useStore';
+import { useLinkmans, useUser } from '../../hooks/useStore';
 import { Linkman as LinkmanType } from '../../types/redux';
 import PageContainer from '../../components/PageContainer';
 import { search } from '../../service';
@@ -13,6 +13,7 @@ import { isiOS } from '../../utils/platform';
 export default function ChatList() {
     const [searchKeywords, updateSearchKeywords] = useState('');
     const linkmans = useLinkmans();
+    const pending = useUser()?.isTemporary;
 
     async function handleSearch() {
         const result = await search(searchKeywords);
@@ -54,21 +55,32 @@ export default function ChatList() {
 
     return (
         <PageContainer>
-            <Header searchBar rounded noShadow style={styles.searchContainer}>
-                <Item style={styles.searchItem}>
-                    <Icon name="ios-search" style={styles.searchIcon} />
-                    <Input
-                        style={styles.searchText}
-                        placeholder="搜索群组/用户"
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        returnKeyType="search"
-                        value={searchKeywords}
-                        onChangeText={updateSearchKeywords}
-                        onSubmitEditing={handleSearch}
-                    />
-                </Item>
-            </Header>
+            {pending ? (
+                <Text style={{ padding: 16 }}>
+                    临时用户仅可在临时组交流，请等待管理员认证。
+                </Text>
+            ) : (
+                <Header
+                    searchBar
+                    rounded
+                    noShadow
+                    style={styles.searchContainer}
+                >
+                    <Item style={styles.searchItem}>
+                        <Icon name="ios-search" style={styles.searchIcon} />
+                        <Input
+                            style={styles.searchText}
+                            placeholder="搜索群组/用户"
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            returnKeyType="search"
+                            value={searchKeywords}
+                            onChangeText={updateSearchKeywords}
+                            onSubmitEditing={handleSearch}
+                        />
+                    </Item>
+                </Header>
+            )}
             <ScrollView style={styles.messageList}>
                 {linkmans && linkmans.map((linkman) => renderLinkman(linkman))}
             </ScrollView>

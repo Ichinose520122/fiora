@@ -11,10 +11,15 @@ import { setStorageValue } from '../../utils/storage';
 import { Friend, Group } from '../../types/redux';
 
 export default function Signup() {
-    async function handleSubmit(username: string, password: string) {
+    async function handleSubmit(
+        username: string,
+        password: string,
+        inviteCode?: string,
+    ) {
         const [err, res] = await fetch('register', {
             username,
             password,
+            inviteCode,
             ...platform,
         });
         if (!err) {
@@ -24,6 +29,7 @@ export default function Signup() {
             });
 
             const user = res;
+            await setStorageValue('token', res.token);
             action.setUser(user);
 
             const linkmanIds = [
@@ -38,12 +44,12 @@ export default function Signup() {
             }
 
             Actions.chatlist();
-            await setStorageValue('token', res.token);
         }
     }
     return (
         <Container>
             <Base
+                signup
                 buttonText="注册"
                 jumpText="已有账号? 去登陆"
                 jumpPage="login"

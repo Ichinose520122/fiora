@@ -215,6 +215,7 @@ export type User = {
     avatar: string;
     tag: string;
     isAdmin: boolean;
+    isTemporary?: boolean;
     notificationTokens: string[];
     createTime: number;
 };

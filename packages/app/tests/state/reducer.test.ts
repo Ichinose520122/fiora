@@ -1,4 +1,4 @@
-import { mergeLinkmans } from '../../src/state/reducer';
+import reducer, { mergeLinkmans } from '../../src/state/reducer';
 import { Linkman } from '../../src/types/redux';
 
 describe('mergeLinkmans', () => {
@@ -52,4 +52,22 @@ describe('mergeLinkmans', () => {
 
         expect(linkmans[0].messages).toHaveLength(2);
     });
+});
+
+it('moves the focused chat to the default room on approval', () => {
+    const state = {
+        user: { _id: 'visitor', isTemporary: true },
+        focus: 'waiting',
+        linkmans: [{ _id: 'waiting', messages: [] }],
+    };
+    const next = reducer(
+        state as any,
+        {
+            type: 'SetUser',
+            user: { _id: 'visitor', isTemporary: false },
+            linkmans: [{ _id: 'main', messages: [] }],
+        } as any,
+    );
+    expect(next.focus).toBe('main');
+    expect(next.linkmans.map((item) => item._id)).toEqual(['main']);
 });
