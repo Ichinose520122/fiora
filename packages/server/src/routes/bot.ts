@@ -11,10 +11,11 @@ export async function getBotConfig(ctx: Context<{ userId?: string }>) {
     return managementResult((await storedConfig()) || defaultConfig, candidate);
 }
 
-export async function saveBotConfig(ctx: Context<{ enabled: boolean; userId: string; allowedGroupIds: string[]; allowPrivate: boolean }>) {
+export async function saveBotConfig(ctx: Context<{ enabled: boolean; userId: string; allowedGroupIds: string[]; allowPrivate: boolean; allowProfile?: boolean }>) {
     await assertAdministrator(ctx.socket.user);
     const data = ctx.data;
     assert(data && typeof data.enabled === 'boolean' && typeof data.allowPrivate === 'boolean', '机器人配置格式错误');
+    assert(data.allowProfile === undefined || typeof data.allowProfile === 'boolean', '资料授权格式错误');
     await assertBotUser(data.userId);
     assert(Array.isArray(data.allowedGroupIds) && data.allowedGroupIds.length <= 100 && data.allowedGroupIds.every(identifier), '群组范围格式错误');
     const groupIds = [...new Set(data.allowedGroupIds)];
@@ -26,6 +27,7 @@ export async function saveBotConfig(ctx: Context<{ enabled: boolean; userId: str
     const updated = await BotConfig.findOneAndUpdate({ singleton: 'default', ...(existing ? { revision: existing.revision } : { revision: { $exists: false } }) }, {
         $set: { enabled: data.enabled, userId: data.userId,
             allowedGroupIds: changedUser ? [] : groupIds, allowPrivate: changedUser ? false : data.allowPrivate,
+            allowProfile: !changedUser && data.allowProfile === true,
             revision: revision(), updatedAt: new Date(),
             ...(changedUser ? { apiKeyHash: '', apiKeyPrefix: '' } : {}),
         },

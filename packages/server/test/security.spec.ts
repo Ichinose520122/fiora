@@ -102,11 +102,35 @@ describe('security regressions', () => {
         }
     });
 
+    it('supports the same UID after a rename, including token logins and temporary accounts', async () => {
+        const uid = '12345678';
+        Object.assign(account, { uid, username: 'renamed', temporaryGroup: groupId });
+        const result: any = await login(context({ uid, password: 'old-password', environment: 'test' }, ''));
+        expect(User.findOne).toHaveBeenLastCalledWith({ uid });
+        expect(result).toMatchObject({ _id: userId, uid, username: 'renamed', isTemporary: true });
+        await expect(loginByToken(context({ token: result.token, environment: 'test' }, '')))
+            .resolves.toMatchObject({ uid, username: 'renamed' });
+        await expect(login(context({ uid, password: 'wrong' }, ''))).rejects.toThrow('密码错误');
+    });
+
+    it('keeps numeric usernames separate and rejects ambiguous or malformed UID requests', async () => {
+        const username = '12345678';
+        const password = 'old-password';
+        account.username = username;
+        await login(context({ username, password }));
+        expect(User.findOne).toHaveBeenLastCalledWith({ username });
+        for (const data of [{ username, uid: username }, { uid: '1234567' }, { uid: 12345678 },
+            { uid: '01234567' }, { uid: '1'.repeat(24) }, { uid: { $ne: null } }]) {
+            await expect(login(context({ ...data, password }))).rejects.toThrow('8 位数字 UID');
+        }
+    });
+
     it('subscribes a newly registered socket to the default room', async () => {
         (User.findOne as jest.Mock).mockResolvedValueOnce(null);
         const ctx = context({ username: 'tester', password: 'old-password', inviteCode: 'test-invite', environment: 'test' });
         const result: any = await register(ctx);
         expect(result.isTemporary).toBe(false);
+        expect(result.uid).toMatch(/^[1-9]\d{7}$/);
         expect(Group.findOne).toHaveBeenCalledWith({ isDefault: true });
         expect(result.groups[0]._id).toBe(groupId);
         expect(ctx.socket.join).toHaveBeenCalledWith(groupId);

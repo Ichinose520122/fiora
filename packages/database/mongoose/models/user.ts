@@ -28,6 +28,7 @@ const UserSchema = new Schema({
     createTime: { type: Date, default: Date.now },
     lastLoginTime: { type: Date, default: Date.now },
 
+    uid: { type: String, unique: true, sparse: true, match: /^[1-9]\d{7}$/ },
     username: {
         type: String,
         trim: true,
@@ -73,6 +74,7 @@ const UserSchema = new Schema({
 });
 
 export interface UserDocument extends Document {
+    uid: string;
     /** 用户名 */
     username: string;
     /** 密码加密盐 */

@@ -5,6 +5,7 @@ const BotConfigSchema = new Schema({
     enabled: { type: Boolean, default: false },
     userId: { type: String, default: '' },
     allowedGroupIds: [{ type: String }],
+    allowProfile: { type: Boolean, default: false },
     allowPrivate: { type: Boolean, default: false },
     apiKeyHash: { type: String, default: '', select: false },
     apiKeyPrefix: { type: String, default: '' },
@@ -17,6 +18,7 @@ export interface BotConfigDocument extends Document {
     userId: string;
     allowedGroupIds: string[];
     allowPrivate: boolean;
+    allowProfile: boolean;
     apiKeyHash: string;
     apiKeyPrefix: string;
     revision: string;

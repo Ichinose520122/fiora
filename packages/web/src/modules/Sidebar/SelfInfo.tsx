@@ -30,6 +30,7 @@ function SelfInfo(props: SelfInfoProps) {
     const { visible, onClose } = props;
 
     const action = useAction();
+    const uid = useSelector((state: State) => state.user?.uid);
     const userId = useSelector((state: State) => state.user?._id);
     const avatar = useSelector((state: State) => state.user?.avatar);
     const primaryColor = useSelector(
@@ -196,7 +197,7 @@ function SelfInfo(props: SelfInfoProps) {
         const isSuccess = await changeUsername(username);
         if (isSuccess) {
             onClose();
-            reLogin('修改用户名成功, 请使用新用户名重新登录');
+            reLogin('修改用户名成功，请使用 UID 或新用户名重新登录');
         }
     }
 
@@ -216,7 +217,9 @@ function SelfInfo(props: SelfInfoProps) {
             title="个人信息设置"
             onClose={handleCloseDialog}
         >
-            <div className={Common.container}><AvatarDecorationPicker />
+            <div className={Common.container}>
+                {uid && <p className={Common.title}>我的 UID <code>{uid}</code></p>}
+                <AvatarDecorationPicker />
                 <div className={Common.block}>
                     <p className={Common.title}>修改头像</p>
                     <div className={Style.changeAvatar}>

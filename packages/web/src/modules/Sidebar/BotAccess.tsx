@@ -19,6 +19,7 @@ function BotAccess({ revision = 0 }: BotAccessProps) {
     const [userId, setUserId] = useState('');
     const [enabled, setEnabled] = useState(false);
     const [groupIds, setGroupIds] = useState<string[]>([]);
+    const [allowProfile, setAllowProfile] = useState(false);
     const [allowPrivate, setAllowPrivate] = useState(false);
     const [apiKey, setApiKey] = useState('');
     const [busy, setBusy] = useState(true);
@@ -27,9 +28,10 @@ function BotAccess({ revision = 0 }: BotAccessProps) {
     const lifetime = useRef(0);
     const pending = useRef(false);
     const selectionVersion = useRef(0);
+    const selectedUid = options.users.find((user) => user._id === userId)?.uid;
     const accountChanged = !!config && userId !== config.userId;
     const dirty = !!config && (accountChanged || enabled !== config.enabled
-        || allowPrivate !== config.allowPrivate
+        || allowPrivate !== config.allowPrivate || allowProfile !== !!config.allowProfile
         || groupIds.slice().sort().join(',') !== config.allowedGroupIds.slice().sort().join(','));
 
     function applyConfig(value: BotAccessConfig) {
@@ -38,6 +40,7 @@ function BotAccess({ revision = 0 }: BotAccessProps) {
         setEnabled(value.enabled);
         setGroupIds(value.allowedGroupIds);
         setAllowPrivate(value.allowPrivate);
+        setAllowProfile(!!value.allowProfile);
     }
 
     function applySettings(value: BotAccessSettings) {
@@ -90,7 +93,8 @@ function BotAccess({ revision = 0 }: BotAccessProps) {
             setEnabled(config.enabled);
             setGroupIds(config.allowedGroupIds);
             setAllowPrivate(config.allowPrivate);
-        } else { setEnabled(false); setGroupIds([]); setAllowPrivate(false); }
+            setAllowProfile(!!config.allowProfile);
+        } else { setEnabled(false); setGroupIds([]); setAllowPrivate(false); setAllowProfile(false); }
         const selection = ++selectionVersion.current;
         const version = lifetime.current;
         setOptions((previous) => ({ ...previous, groups: [] }));
@@ -107,8 +111,8 @@ function BotAccess({ revision = 0 }: BotAccessProps) {
             setApiKey('');
             const binding = accountChanged;
             const result = await saveBotConfig(binding
-                ? { userId, enabled: false, allowedGroupIds: [], allowPrivate: false }
-                : { userId, enabled, allowedGroupIds: groupIds, allowPrivate });
+                ? { userId, enabled: false, allowedGroupIds: [], allowPrivate: false, allowProfile: false }
+                : { userId, enabled, allowedGroupIds: groupIds, allowPrivate, allowProfile });
             if (!isCurrent()) return;
             selectionVersion.current += 1;
             applySettings(result);
@@ -157,6 +161,7 @@ function BotAccess({ revision = 0 }: BotAccessProps) {
             {!config && busy && <p className={Style.description} role="status">正在读取配置…</p>}
             <fieldset disabled={busy || !config} className={BotStyle.fields}>
                 <label className={Style.field}>机器人账号<select value={userId} onChange={(event) => void selectUser(event.target.value)}><option value="">请选择专用普通账号</option>{options.users.map((user) => <option value={user._id} key={user._id}>{user.username}</option>)}</select></label>
+                {selectedUid && <p className={Style.description}>机器人 UID <code>{selectedUid}</code></p>}
                 {!options.users.length && config && <p className={Style.description}>暂无可用的普通账号，请先创建账号后刷新状态。</p>}
                 {options.users.length >= 500 && <p className={Style.description}>当前最多显示 500 个普通账号。</p>}
                 {accountChanged && <p className={BotStyle.notice}>请先绑定所选账号。绑定会清空原账号的消息权限并使原 API Key 失效；绑定后再配置消息权限。</p>}
@@ -165,6 +170,8 @@ function BotAccess({ revision = 0 }: BotAccessProps) {
                     <fieldset className={BotStyle.groups}><legend>允许接入的群</legend>{options.groups.length ? options.groups.map((group) => <label className={BotStyle.checkbox} key={group._id}><input type="checkbox" checked={groupIds.includes(group._id)} onChange={(event) => setGroupIds(event.target.checked ? [...groupIds, group._id] : groupIds.filter((id) => id !== group._id))} />{group.name}</label>) : <p className={Style.description}>该账号暂无可用群，请先加入群后刷新状态。</p>}</fieldset>
                     <label className={BotStyle.checkbox}><input type="checkbox" checked={allowPrivate} onChange={(event) => setAllowPrivate(event.target.checked)} />允许与好友私聊</label>
                     <p className={Style.description}>机器人只能访问已勾选的群；开启私聊后，仅允许与该账号的好友收发私聊消息。</p>
+                    <label className={BotStyle.checkbox}><input type="checkbox" checked={allowProfile} onChange={(event) => setAllowProfile(event.target.checked)} />允许机器人修改自己的用户名和头像</label>
+                    <p className={Style.description}>授权后，持有 API Key 的程序可以修改这两项资料。改名后仍可用相同的 UID 和密码登录，机器人 API Key 保持有效。</p>
                 </fieldset>
                 <div className={Style.actions}><button type="button" className={Style.button} disabled={!userId || !dirty} onClick={save}>{accountChanged ? '绑定机器人账号' : '保存接入配置'}</button></div>
             </fieldset>

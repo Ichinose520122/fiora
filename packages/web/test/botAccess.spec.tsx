@@ -16,9 +16,9 @@ const read = getBotConfig as jest.Mock;
 const save = saveBotConfig as jest.Mock;
 const rotate = rotateBotApiKey as jest.Mock;
 const revoke = revokeBotApiKey as jest.Mock;
-const empty = { enabled: false, userId: '', allowedGroupIds: [], allowPrivate: false, hasApiKey: false, apiKeyPrefix: '' };
+const empty = { enabled: false, userId: '', allowedGroupIds: [], allowPrivate: false, allowProfile: false, hasApiKey: false, apiKeyPrefix: '' };
 const bound = { ...empty, userId: 'bot-user', allowedGroupIds: ['group-a'] };
-const options = { users: [{ _id: 'bot-user', username: '专用机器人' }, { _id: 'second-bot', username: '备用机器人' }], groups: [{ _id: 'group-a', name: '测试群' }] };
+const options = { users: [{ _id: 'bot-user', uid: '12345678', username: '专用机器人' }, { _id: 'second-bot', username: '备用机器人' }], groups: [{ _id: 'group-a', name: '测试群' }] };
 const settings = (config = bound) => ({ config, options });
 
 describe('BotAccess', () => {
@@ -45,22 +45,24 @@ describe('BotAccess', () => {
         expect(screen.getByLabelText('允许与好友私聊').matches(':disabled')).toBe(true);
         fireEvent.click(screen.getByRole('button', { name: '绑定机器人账号' }));
         await screen.findByText('机器人账号已绑定。请设置消息权限、保存配置，再生成 API Key。');
-        expect(save).toHaveBeenCalledWith({ userId: 'bot-user', enabled: false, allowedGroupIds: [], allowPrivate: false });
+        expect(save).toHaveBeenCalledWith({ userId: 'bot-user', enabled: false, allowedGroupIds: [], allowPrivate: false, allowProfile: false });
         expect((screen.getByLabelText('测试群') as HTMLInputElement).checked).toBe(false);
         expect(screen.getByLabelText('允许与好友私聊').matches(':disabled')).toBe(false);
     });
 
     it('saves explicit group permissions, friend private messages and the enabled flag', async () => {
-        save.mockResolvedValue(settings({ ...bound, enabled: true, allowedGroupIds: [], allowPrivate: true }));
+        save.mockResolvedValue(settings({ ...bound, enabled: true, allowedGroupIds: [], allowPrivate: true, allowProfile: true }));
         render(<BotAccess />);
         await waitFor(() => expect(screen.getByRole('combobox').matches(':disabled')).toBe(false));
+        expect(screen.getByText('12345678').tagName).toBe('CODE');
         fireEvent.click(screen.getByRole('switch'));
         fireEvent.click(screen.getByLabelText('测试群'));
         fireEvent.click(screen.getByLabelText('允许与好友私聊'));
+        fireEvent.click(screen.getByLabelText('允许机器人修改自己的用户名和头像'));
         expect(screen.getByRole('button', { name: '生成 API Key' }).matches(':disabled')).toBe(true);
         fireEvent.click(screen.getByRole('button', { name: '保存接入配置' }));
         await screen.findByText('机器人接入配置已保存');
-        expect(save).toHaveBeenCalledWith({ userId: 'bot-user', enabled: true, allowedGroupIds: [], allowPrivate: true });
+        expect(save).toHaveBeenCalledWith({ userId: 'bot-user', enabled: true, allowedGroupIds: [], allowPrivate: true, allowProfile: true });
     });
 
     it('displays generated credentials once, supports copying, and clears them on revoke', async () => {
@@ -118,7 +120,7 @@ describe('BotAccess', () => {
         expect(screen.getByRole('button', { name: '轮换 API Key' }).matches(':disabled')).toBe(true);
         fireEvent.click(screen.getByRole('button', { name: '绑定机器人账号' }));
         await screen.findByText('机器人账号已绑定。请设置消息权限、保存配置，再生成 API Key。');
-        expect(save).toHaveBeenCalledWith({ userId: 'second-bot', enabled: false, allowedGroupIds: [], allowPrivate: false });
+        expect(save).toHaveBeenCalledWith({ userId: 'second-bot', enabled: false, allowedGroupIds: [], allowPrivate: false, allowProfile: false });
     });
 
     it('keeps a failed rotation recoverable and supports cancelling destructive actions', async () => {

@@ -12,9 +12,9 @@ import store from '../../state/store';
 import { Friend, Group } from '../../types/redux';
 
 export default function Login() {
-    async function handleSubmit(username: string, password: string) {
+    async function handleSubmit(username: string, password: string, _inviteCode?: string, byUid = false) {
         const [err, res] = await fetch('login', {
-            username,
+            ...(byUid ? { uid: username } : { username }),
             password,
             ...platform,
         });

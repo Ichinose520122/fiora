@@ -14,6 +14,8 @@ Fiora 提供单个机器人账号的 HTTP 接口，由管理员绑定现有普�
 
 每次请求均核对账号状态和会话权限；群组授权不代替群成员资格。机器人退群或解除双向好友关系后，不再允许访问对应会话。
 
+私聊的 `GET /conversations` 记录包含好友的 8 位数字字符串 `uid`。机器人可以用它识别主人。收发消息仍使用原会话的 `id`，不要根据昵称推断 UID。管理员可在「机器人接入」查看机器人账号的 UID，用户可在「个人信息设置」查看自己的 UID。
+
 ## 在线状态与 WebSocket 长连接接入
 
 推荐使用原生 WebSocket 连接 `wss://你的聊天域名/api/bot/v1/ws?token=<API_KEY>`（或使用请求头 `Authorization: Bearer <API_KEY>`）。
@@ -44,11 +46,12 @@ curl --fail-with-body "$FIORA_URL/api/bot/v1/identity" \
 | 方法与路径 | 参数 | 返回 |
 | --- | --- | --- |
 | `GET /identity` | 无 | `user`、`apiVersion`、`capabilities`、`scope`、`limits` |
-| `GET /conversations` | 无 | `{ conversations: [{ id, type, name }] }` |
+| `GET /conversations` | 无 | `{ conversations: [{ id, type, name, uid? }] }` |
 | `GET /members` | `conversationId`、可选 `limit`（1–100）、`after` | `{ members: [{ id, name, avatar }], next }`；仅群组 |
 | `GET /history` | `conversationId`、可选 `limit`（1–50，默认 30）、`before` | `{ messages, next }` |
 | `GET /messages/:id` | 消息编号 | `{ message }` |
 | `GET /events` | 可选 `cursor`、`limit`（1–100，默认 50） | `{ events, cursor, hasMore, reset }` |
+| `POST /profile` | 管理员单独授权后，提交 `name`、`avatarPng` 中的一项或两项 | `{ user: { id, name, avatar } }` |
 | `POST /images` | JSON：`file`（Base64）、可选 `fileName` | `{ url }` |
 | `POST /messages` | JSON：`conversationId`、`content`、`requestId`、可选 `type`（`text` 或 `image`） | `{ id, conversationId }`，编号对应已持久化消息 |
 
@@ -96,7 +99,9 @@ curl --fail-with-body "$FIORA_URL/api/bot/v1/identity" \
 
 管理员删除通过本接口发送的消息时，服务端清空内容并保留删除标记和去重编号，防止并发重试恢复已删除消息；历史查询可能返回该删除标记。
 
-除 `POST /images` 外，POST 请求体上限为 16 KiB，读取期限为 10 秒。接口每个密钥每分钟最多 120 次请求，机器人账号每分钟最多 30 次发送；另有连接来源请求限制。`429` 响应带 `Retry-After`，本地程序应按提示退避；网络错误应采用带上限的退避重试。
+管理员可在“机器人接入”勾选“允许机器人修改自己的用户名和头像”。默认关闭，换绑时清空。`GET /identity` 和网关 `ready` 的 `scope.allowProfile` 表示这项权限。后续心跳的 `pong` 顶层返回最新的 `allowProfile` 和 `allowPrivate`。机器人凭据绑定固定 UID，改名无需更新密钥。修改仅作用于密钥绑定的普通账号，无需传用户 ID。用户名遵循站点规则，改名后仍可使用 8 位 UID 加密码登录，重名返回 409。头像使用正方形 PNG 的纯 Base64，边长最多 1024 像素，解码后最多 2 MiB。资料请求体限制为 2 MiB 的 Base64 长度加 16 KiB，读取期限为 120 秒，每账号每分钟最多 6 次。
+
+除 `POST /images` 和 `POST /profile` 外，POST 请求体上限为 16 KiB，读取期限为 10 秒。接口每个密钥每分钟最多 120 次请求，机器人账号每分钟最多 30 次发送；另有连接来源请求限制。`429` 响应带 `Retry-After`，本地程序应按提示退避；网络错误应采用带上限的退避重试。
 
 错误返回 `{ "error": "说明" }`。常见状态：`400` 无效 JSON 或游标，`401` 密钥无效或接入关闭，`403` 权限或参数校验失败，`404` 接口或消息不存在，`409` 游标过期或请求编号冲突，`413` 请求体过大，`415` 请求类型不支持，`429` 超过请求限制，`500` 服务暂不可用。
 

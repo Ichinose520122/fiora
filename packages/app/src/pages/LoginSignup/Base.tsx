@@ -12,7 +12,7 @@ type Props = {
     jumpText: string;
     jumpPage: string;
     invite?: boolean;
-    onSubmit: (username: string, password: string, inviteCode?: string) => Promise<void>;
+    onSubmit: (username: string, password: string, inviteCode?: string, byUid?: boolean) => Promise<void>;
 };
 
 export default function Base({
@@ -24,6 +24,7 @@ export default function Base({
 }: Props) {
     const theme = useAppTheme(); const styles = useThemedStyles(baseStyles);
 
+    const [byUid, setByUid] = useState(false);
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [inviteCode, setInviteCode] = useState('');
@@ -36,12 +37,12 @@ export default function Base({
     async function handlePress() {
         if (submitting.current) return;
         if (!username.trim() || !password) {
-            Alert.alert('请填写用户名和密码'); return;
+            Alert.alert(byUid ? '请填写 UID 和密码' : '请填写用户名和密码'); return;
         }
         $username.current!.blur();
         $password.current!.blur();
         submitting.current = true; setBusy(true);
-        try { await onSubmit(username.trim(), password, inviteCode.trim()); }
+        try { await onSubmit(username.trim(), password, inviteCode.trim(), byUid); }
         catch { Alert.alert('登录信息保存失败，请重试'); }
         finally { submitting.current = false; setBusy(false); }
     }
@@ -57,8 +58,16 @@ export default function Base({
         <PageContainer>
             <View style={styles.container}>
                 <Form style={{ backgroundColor: theme.surface, padding: 20, borderRadius: 22, borderWidth: 1, borderColor: theme.border }}>
-                    <Label style={styles.label}>用户名</Label>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                        <Label style={styles.label}>{byUid ? '8 位数字 UID' : '用户名'}</Label>
+                        {!invite && <Text accessibilityRole="button" style={styles.signupText} disabled={busy}
+                            onPress={() => { setByUid(!byUid); setUsername(''); }}>
+                            {byUid ? '用用户名登录' : '用 UID 登录'}
+                        </Text>}
+                    </View>
                     <TextInput
+                        value={username}
+                        keyboardType={byUid ? 'number-pad' : 'default'}
                         style={[styles.input, { color: theme.text, backgroundColor: theme.input, borderColor: theme.border }]}
                         // @ts-ignore
                         ref={$username}
