@@ -53,12 +53,22 @@ beforeEach(() => {
     (sendMessage as jest.Mock).mockResolvedValue({ _id: 'e'.repeat(24) });
 });
 
+test('private conversations include the confirmed peer UID, never the username as UID', async () => {
+    stored.allowPrivate = true;
+    users = [{ _id: bot, username: 'Bot' }, { _id: peer, uid: '87654321', username: '12345678' }];
+    (User.find as jest.Mock).mockImplementation(() => chain([users[1]]));
+    (Friend.find as jest.Mock).mockImplementationOnce(() => chain([{ to: peer }]))
+        .mockImplementationOnce(() => chain([{ from: peer }]));
+    const result: any = await request('/conversations');
+    expect(result.conversations).toContainEqual({ id: privateId, type: 'private', name: '12345678', uid: '87654321' });
+});
+
 test('default public configuration hides all credentials and internal revisions', async () => {
     const result = await getBotConfig(ctx());
     expect(result.config.hasApiKey).toBe(true);
     expect(JSON.stringify(result)).not.toContain(hash(token)); expect(JSON.stringify(result)).not.toContain(token);
     expect(result.config).not.toHaveProperty('revision');
-    expect(publicConfig({})).toEqual({ enabled: false, userId: '', allowedGroupIds: [], allowPrivate: false, hasApiKey: false, apiKeyPrefix: '', updatedAt: null });
+    expect(publicConfig({})).toEqual({ enabled: false, userId: '', allowedGroupIds: [], allowPrivate: false, allowProfile: false, hasApiKey: false, apiKeyPrefix: '', updatedAt: null });
 });
 
 test.each([getBotConfig, saveBotConfig, rotateBotApiKey, revokeBotApiKey])('management rechecks real administrator instead of trusting socket cache', async (handler) => {
@@ -79,8 +89,8 @@ test('rotation reveals a random key once, persists only digest, and immediately 
 
 test('switching identity clears all scopes and invalidates its key', async () => {
     users.push({ _id: peer, username: 'Other', isAdmin: false });
-    const result = await saveBotConfig(ctx({ enabled: true, userId: peer, allowedGroupIds: [group], allowPrivate: true }));
-    expect(result.config).toMatchObject({ userId: peer, allowedGroupIds: [], allowPrivate: false, hasApiKey: false });
+    const result = await saveBotConfig(ctx({ enabled: true, userId: peer, allowedGroupIds: [group], allowPrivate: true, allowProfile: true }));
+    expect(result.config).toMatchObject({ userId: peer, allowedGroupIds: [], allowPrivate: false, allowProfile: false, hasApiKey: false });
     await expect(authorizeBot(token)).rejects.toMatchObject({ status: 401 });
 });
 

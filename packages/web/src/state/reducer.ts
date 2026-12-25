@@ -96,6 +96,7 @@ export interface User {
 export interface State {
     /** 用户信息 */
     user: {
+        uid?: string;
         _id: string;
         username: string;
         avatar: string;
@@ -319,6 +320,7 @@ function reducer(state: State = initialState, action: Action): State {
         case ActionTypes.RestoreUser: {
             const {
                 _id,
+                uid,
                 username,
                 avatar,
                 tag,
@@ -370,6 +372,7 @@ function reducer(state: State = initialState, action: Action): State {
                 ...state,
                 user: {
                     _id,
+                    uid,
                     username,
                     avatar,
                     tag,

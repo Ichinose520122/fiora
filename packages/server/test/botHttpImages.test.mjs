@@ -19,7 +19,7 @@ const envelopeLimit = 4 * Math.ceil(imageLimit / 3) + 16 * 1024;
 const hash = (value) => crypto.createHash('sha256').update(value).digest('hex');
 
 async function endpoint(t) {
-    const state = { authorized: true, uploads: [], sends: 0, timers: new Set() };
+    const state = { allowProfile: false, updates: [], authorized: true, uploads: [], sends: 0, timers: new Set() };
     class BotError extends Error {
         constructor(status, message) { super(message); this.status = status; }
     }
@@ -28,7 +28,13 @@ async function endpoint(t) {
         koa: { Context: {}, Next: {} }, 'socket.io': { Server: {} },
         '@fiora/database/mongoose/models/group': { default: { exists: async () => true } },
         '@fiora/database/mongoose/models/friend': { default: {} },
-        '@fiora/database/mongoose/models/user': { default: {} },
+        '@fiora/utils/const': { NAME_REGEXP: /^[a-zA-Z]+$/ },
+        '@fiora/database/mongoose/models/user': { default: {
+            findOneAndUpdate(filter, update) {
+                state.updates.push({ filter, update });
+                return { select: () => ({ lean: async () => update.$set }) };
+            },
+        } },
         '@fiora/database/mongoose/models/message': { default: {} },
         '@fiora/database/mongoose/models/botConfig': { BotConfigDocument: {}, BotRequest: {
             init: async () => {},
@@ -44,7 +50,7 @@ async function endpoint(t) {
         './config': { BotError, hash, identifier: (value) => /^[a-f0-9]{24}$/.test(value),
             authorizeBot: async () => {
                 if (!state.authorized) throw new BotError(401, '密钥无效');
-                return { settings: { userId, apiKeyHash: hash(token), allowedGroupIds: [groupId], allowPrivate: false }, user: { username: 'Bot' } };
+                return { settings: { userId, apiKeyHash: hash(token), allowedGroupIds: [groupId], allowPrivate: false, allowProfile: state.allowProfile }, user: { username: 'Bot' } };
             } },
     };
     // Keep real sockets and streams; expose body deadlines so expiry can be tested without a two-minute wait.
@@ -201,4 +207,23 @@ test('an aborted image body clears its deadline and leaves the HTTP server usabl
     assert.equal(h.state.timers.size, 0);
     assert.equal(h.state.uploads.length, 0);
     assert.equal((await h.send('/images', JSON.stringify({ file: Buffer.from('GIF89a').toString('base64') }))).status, 200);
+});
+
+test('profile updates require explicit permission and only target the bound bot', async (t) => {
+    const h = await endpoint(t);
+    const avatarPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const post = data => h.send('/profile', JSON.stringify(data));
+    assert.equal((await post({ name: 'Whale', avatarPng })).status, 403);
+    h.state.allowProfile = true;
+    assert.equal((await post({ name: 'Whale', userId: groupId })).status, 403);
+    assert.equal((await post({ avatarPng: 'not-a-png' })).status, 403);
+    assert.equal((await post({ name: ' ' })).status, 403);
+    assert.equal(h.state.uploads.length, 0);
+    assert.equal(h.state.updates.length, 0);
+    const response = await post({ name: 'Whale', avatarPng });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.user.name, 'Whale');
+    assert.equal(h.state.updates[0].filter._id, userId);
+    assert.equal(h.state.updates[0].update.$set.avatar, response.body.user.avatar);
+    assert.ok(h.state.uploads[0].fileName.startsWith('Avatar/' + userId + '_'));
 });

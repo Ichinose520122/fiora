@@ -102,7 +102,7 @@ test('bot gateway registers online in Socket and cleans up on disconnect', async
     expect(readyMessage).toMatchObject({
         type: 'ready',
         user: { id: botId, name: 'DaFeiYu' },
-        scope: { allowedGroupIds: [groupId], allowPrivate: true },
+        scope: { allowedGroupIds: [groupId], allowPrivate: true, allowProfile: false },
     });
 
     // Verify online presence was registered in Fiora's Socket model
@@ -123,7 +123,7 @@ test('bot gateway registers online in Socket and cleans up on disconnect', async
             if (parsed.type === 'pong') resolve(parsed);
         });
     });
-    expect(pongMessage.type).toBe('pong');
+    expect(pongMessage).toMatchObject({ type: 'pong', allowPrivate: true, allowProfile: false });
 
     // Test dispatchBotMessage real-time delivery
     const incomingMessage = {

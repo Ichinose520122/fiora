@@ -46,6 +46,7 @@ export enum ActionTypes {
 export type SetGuestPayload = Group;
 
 export type SetUserPayload = {
+    uid?: string;
     _id: string;
     username: string;
     tag: string;

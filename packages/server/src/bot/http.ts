@@ -7,6 +7,7 @@ import Friend from '@fiora/database/mongoose/models/friend';
 import User from '@fiora/database/mongoose/models/user';
 import Message from '@fiora/database/mongoose/models/message';
 import { BotRequest, BotConfigDocument } from '@fiora/database/mongoose/models/botConfig';
+import { NAME_REGEXP } from '@fiora/utils/const';
 import getFriendId from '@fiora/utils/getFriendId';
 import { sendMessage } from '../routes/message';
 import { uploadFile } from '../routes/system';
@@ -15,6 +16,7 @@ import { authorizeBot, BotError, hash, identifier } from './config';
 const rates = new Map<string, number[]>();
 const FiveMinutes = 5 * 60 * 1000;
 const MaxRequestBytes = 16 * 1024;
+const MaxAvatarBytes = 2 * 1024 * 1024;
 const MaxImageBytes = 15 * 1024 * 1024;
 // Base64 expands each three decoded bytes to four characters; reserve room for JSON fields.
 const MaxImageRequestBytes = Math.ceil(MaxImageBytes / 3) * 4 + MaxRequestBytes;
@@ -56,13 +58,13 @@ function parseCursor(settings: BotConfigDocument, value: unknown, purpose: strin
 
 export async function conversations(settings: BotConfigDocument) {
     const groups = await Group.find({ _id: { $in: settings.allowedGroupIds }, members: settings.userId }, { name: 1 }).limit(100).lean();
-    const result = groups.map(group => ({ id: String(group._id), type: 'group', name: group.name }));
+    const result: { id: string; type: string; name: string; uid?: string }[] = groups.map(group => ({ id: String(group._id), type: 'group', name: group.name }));
     if (settings.allowPrivate) {
         const outgoing = await Friend.find({ from: settings.userId }, { to: 1 }).limit(1000).lean();
         const peers = outgoing.map(friend => String(friend.to));
         const incoming = await Friend.find({ to: settings.userId, from: { $in: peers } }, { from: 1 }).limit(1000).lean();
-        const users = await User.find({ _id: { $in: incoming.map(friend => friend.from) } }, { username: 1 }).limit(1000).lean();
-        users.forEach(user => result.push({ id: getFriendId(settings.userId, String(user._id)), type: 'private', name: user.username }));
+        const users = await User.find({ _id: { $in: incoming.map(friend => friend.from) } }, { username: 1, uid: 1 }).limit(1000).lean();
+        users.forEach(user => result.push({ id: getFriendId(settings.userId, String(user._id)), type: 'private', uid: user.uid, name: user.username }));
     }
     return result;
 }
@@ -104,10 +106,49 @@ export async function handleBotRequest(token: string, method: string, path: stri
     const { settings, user } = await authorizeBot(token);
     rate(`key:${settings.apiKeyHash}`, 120);
     if (method === 'GET' && path === '/identity') {
-        return { user: { id: settings.userId, name: user.username }, apiVersion: 1,
+        return { user: { id: settings.userId, name: user.username, avatar: user.avatar || '' }, apiVersion: 1,
             capabilities: { receive: { history: true, poll: true, message: true, recall: false }, send: { text: true, image: true, reply: false, recall: false }, member: { list: true, kick: false, mute: false } },
-            scope: { allowedGroupIds: [...settings.allowedGroupIds], allowPrivate: settings.allowPrivate },
+            scope: { allowedGroupIds: [...settings.allowedGroupIds], allowPrivate: settings.allowPrivate, allowProfile: !!settings.allowProfile },
             limits: { history: 50, events: 100, content: 2048, pollCursorMaxAgeSeconds: 300 } };
+    }
+    if (method === 'POST' && path === '/profile') {
+        if (!settings.allowProfile) throw new BotError(403, '未授权机器人修改资料');
+        assert(data && Object.keys(data).every(key => key === 'name' || key === 'avatarPng'), '仅支持修改自己的用户名和头像');
+        assert(data.name !== undefined || data.avatarPng !== undefined, '请提供用户名或头像');
+        const changes: { username?: string; avatar?: string } = {};
+        if (data.name !== undefined) {
+            assert(typeof data.name === 'string' && NAME_REGEXP.test(data.name.trim()), '用户名格式错误');
+            changes.username = data.name.trim();
+        }
+        rate(`profile:${settings.userId}`, 6);
+        if (data.avatarPng !== undefined) {
+            assert(typeof data.avatarPng === 'string', '头像必须是 Base64 PNG');
+            const file = Buffer.from(data.avatarPng, 'base64');
+            if (file.length > MaxAvatarBytes) throw new BotError(413, '头像不能超过 2 MiB');
+            assert(file.length >= 45 && file.toString('base64') === data.avatarPng
+                && file.toString('hex', 0, 16) === '89504e470d0a1a0a0000000d49484452'
+                && file.toString('hex', file.length - 12) === '0000000049454e44ae426082', '头像格式错误');
+            const width = file.readUInt32BE(16);
+            assert(width > 0 && width <= 1024 && file.readUInt32BE(20) === width, '请使用不超过 1024 像素的正方形头像');
+            const fileName = `Avatar/${settings.userId}_${Date.now()}.png`;
+            const uploaded = await uploadFile({ data: { fileName, file }, socket: { user: settings.userId } } as any);
+            if (typeof uploaded === 'string') throw new BotError(500, '头像上传失败');
+            changes.avatar = uploaded.url;
+        }
+        // 上传期间可能发生撤权或切换绑定，所有写入都以服务端绑定为准。
+        const fresh = await authorizeBot(token);
+        if (!fresh.settings.allowProfile || fresh.settings.userId !== settings.userId) throw new BotError(403, '资料授权已变更');
+        try {
+            const updated = await User.findOneAndUpdate(
+                { _id: settings.userId, isAdmin: { $ne: true }, temporaryGroup: { $exists: false } },
+                { $set: changes }, { new: true, runValidators: true },
+            ).select('username avatar').lean();
+            if (!updated) throw new BotError(403, '机器人账号不可用');
+            return { user: { id: settings.userId, name: updated.username, avatar: updated.avatar || '' } };
+        } catch (error) {
+            if ((error as any).code === 11000) throw new BotError(409, '该用户名已存在');
+            throw error;
+        }
     }
     if (method === 'GET' && path === '/conversations') return { conversations: await conversations(settings) };
     if (method === 'GET' && path.startsWith('/messages/')) {
@@ -261,10 +302,12 @@ export default function botHttp(io: Server) {
             if (ctx.method === 'POST') {
                 if (!ctx.is('application/json')) throw new BotError(415, '请求必须使用 application/json');
                 const imageUpload = ctx.path === '/api/bot/v1/images';
-                const maximum = imageUpload ? MaxImageRequestBytes : MaxRequestBytes;
-                const sizeError = imageUpload ? '图片请求内容超过 20 MiB Base64 及 16 KiB 附加字段上限' : '请求内容超过 16 KiB';
+                const avatarUpload = ctx.path === '/api/bot/v1/profile';
+                const maximum = imageUpload ? MaxImageRequestBytes
+                    : avatarUpload ? Math.ceil(MaxAvatarBytes / 3) * 4 + MaxRequestBytes : MaxRequestBytes;
+                const sizeError = imageUpload ? '图片请求内容超过 20 MiB Base64 及 16 KiB 附加字段上限' : avatarUpload ? '头像请求过大' : '请求内容超过 16 KiB';
                 if (Number(ctx.get('Content-Length')) > maximum) throw new BotError(413, sizeError);
-                const body = await readBody(ctx.req, maximum, imageUpload ? ImageRequestTimeout : RequestTimeout, sizeError);
+                const body = await readBody(ctx.req, maximum, imageUpload || avatarUpload ? ImageRequestTimeout : RequestTimeout, sizeError);
                 try { data = JSON.parse(body.toString()); } catch { throw new BotError(400, 'JSON 格式错误'); }
                 assert(data && typeof data === 'object' && !Array.isArray(data), 'JSON 必须为对象');
             }

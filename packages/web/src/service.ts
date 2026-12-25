@@ -54,9 +54,10 @@ export async function login(
     os = '',
     browser = '',
     environment = '',
+    byUid = false,
 ) {
     const [err, user] = await fetch('login', {
-        username,
+        ...(byUid ? { uid: username } : { username }),
         password,
         os,
         browser,
@@ -496,13 +497,14 @@ export interface BotAccessConfig {
     userId: string;
     allowedGroupIds: string[];
     allowPrivate: boolean;
+    allowProfile: boolean;
     hasApiKey: boolean;
     apiKeyPrefix: string;
     updatedAt?: string | null;
 }
 
 export interface BotAccessOptions {
-    users: { _id: string; username: string }[];
+    users: { _id: string; uid?: string; username: string }[];
     groups: { _id: string; name: string }[];
 }
 
@@ -511,7 +513,7 @@ export interface BotAccessSettings {
     options: BotAccessOptions;
 }
 
-export type BotAccessInput = Pick<BotAccessConfig, 'enabled' | 'userId' | 'allowedGroupIds' | 'allowPrivate'>;
+export type BotAccessInput = Pick<BotAccessConfig, 'enabled' | 'userId' | 'allowedGroupIds' | 'allowPrivate' | 'allowProfile'>;
 
 export async function getBotConfig(userId?: string) {
     const [error, result] = await fetch<BotAccessSettings>('getBotConfig', userId === undefined ? {} : { userId });

@@ -48,7 +48,9 @@ function OtherContent() {
         <TouchableOpacity activeOpacity={0.9} onPress={() => { if (isLogin) Actions.userInfo({ userId: user._id }); else void login(); }}>
             <View style={[styles.profile, { backgroundColor: theme.soft }]}>
                 <Avatar userId={user?._id} src={isLogin ? user.avatar : require('../../../icon.png')} size={66} />
-                <View style={{ flex: 1, gap: 8 }}><Text style={styles.name} numberOfLines={1}>{isLogin ? user.username : '欢迎来到 Fiora'}</Text>{user?.tag ? <UserTag text={user.tag} tagStyle={user.tagStyle} /> : <Text style={styles.subtitle}>{isLogin ? '查看个人资料' : '登录，开始新的对话'}</Text>}</View>
+                <View style={{ flex: 1, gap: 8 }}><Text style={styles.name} numberOfLines={1}>{isLogin ? user.username : '欢迎来到 Fiora'}</Text>
+                    {user?.uid && <Text selectable style={styles.subtitle}>UID {user.uid}</Text>}
+                    {user?.tag ? <UserTag text={user.tag} tagStyle={user.tagStyle} /> : <Text style={styles.subtitle}>{isLogin ? '查看个人资料' : '登录，开始新的对话'}</Text>}</View>
                 <Ionicons name="chevron-forward" size={19} color={theme.color('#8794af')} />
             </View>
         </TouchableOpacity>

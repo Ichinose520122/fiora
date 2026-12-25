@@ -9,12 +9,13 @@ import { Redis, getSealUserKey } from '@fiora/database/redis/initRedis';
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const identifier = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{24}$/.test(value);
 export const revision = () => randomBytes(16).toString('hex');
-export const defaultConfig = { enabled: false, userId: '', allowedGroupIds: [] as string[], allowPrivate: false, apiKeyPrefix: '', revision: '', updatedAt: null };
+export const defaultConfig = { enabled: false, userId: '', allowedGroupIds: [] as string[], allowPrivate: false, allowProfile: false, apiKeyPrefix: '', revision: '', updatedAt: null };
 
 export function publicConfig(value: any) {
     return {
         enabled: !!value.enabled, userId: value.userId || '',
         allowedGroupIds: [...(value.allowedGroupIds || [])], allowPrivate: !!value.allowPrivate,
+        allowProfile: value.allowProfile === true,
         hasApiKey: !!value.apiKeyHash, apiKeyPrefix: value.apiKeyPrefix || '',
         updatedAt: value.updatedAt ? new Date(value.updatedAt).toISOString() : null,
     };
@@ -39,16 +40,16 @@ export async function storedConfig() {
 }
 
 export async function managementResult(value: any, candidate?: string) {
-    const users = await User.find({ temporaryGroup: { $exists: false }, isAdmin: { $ne: true }, _id: { $nin: config.administrator } }, { username: 1 }).sort({ username: 1 }).limit(500).lean();
+    const users = await User.find({ temporaryGroup: { $exists: false }, isAdmin: { $ne: true }, _id: { $nin: config.administrator } }, { username: 1, uid: 1 }).sort({ username: 1 }).limit(500).lean();
     const selected = candidate || value.userId;
     if (selected && identifier(selected) && !users.some(user => String(user._id) === selected)) {
-        const current = await User.findById(selected, { username: 1 }).lean();
+        const current = await User.findById(selected, { username: 1, uid: 1 }).lean();
         if (current) users.push(current as any);
     }
     const groups = selected && identifier(selected)
         ? await Group.find({ members: selected }, { name: 1 }).sort({ name: 1 }).limit(500).lean() : [];
     return { config: publicConfig(value), options: {
-        users: users.map(user => ({ _id: String(user._id), username: user.username })),
+        users: users.map(user => ({ _id: String(user._id), uid: user.uid, username: user.username })),
         groups: groups.map(group => ({ _id: String(group._id), name: group.name })),
     } };
 }

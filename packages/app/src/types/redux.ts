@@ -217,6 +217,7 @@ export type Temporary = {
 export type Linkman = Group | Friend | Temporary;
 
 export type User = {
+    uid?: string;
     _id: string;
     username: string;
     avatar: string;

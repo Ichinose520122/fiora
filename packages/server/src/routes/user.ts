@@ -18,6 +18,7 @@ import {
     TagStyle,
     TagStylePresets,
 } from '@fiora/utils/tagStyle';
+import { createAccount } from '@fiora/database/mongoose/accountUid';
 import User, { UserDocument } from '@fiora/database/mongoose/models/user';
 import Group, { GroupDocument } from '@fiora/database/mongoose/models/group';
 import Friend, { FriendDocument } from '@fiora/database/mongoose/models/friend';
@@ -195,7 +196,7 @@ export async function register(
 
     let newUser = null;
     try {
-        newUser = await User.create({
+        newUser = await createAccount({
             username,
             salt,
             password: hash,
@@ -236,6 +237,7 @@ export async function register(
 
     return {
         _id: newUser._id,
+        uid: newUser.uid,
         avatar: newUser.avatar,
         username: newUser.username,
         groups: [
@@ -280,7 +282,7 @@ export async function createUser(
 
     let newUser = null;
     try {
-        newUser = await User.create({
+        newUser = await createAccount({
             username,
             salt,
             password: hash,
@@ -302,6 +304,7 @@ export async function createUser(
 
     return {
         _id: newUser._id,
+        uid: newUser.uid,
         username: newUser.username,
         avatar: newUser.avatar,
     };
@@ -312,13 +315,17 @@ export async function createUser(
  * @param ctx Context
  */
 export async function login(
-    ctx: Context<{ username: string; password: string } & Environment>,
+    ctx: Context<{ username?: string; uid?: string; password: string } & Environment>,
 ) {
-    const { username, password, os, browser, environment } = ctx.data;
-    assert(typeof username === 'string' && username, '用户名不能为空');
+    const { username, uid, password, os, browser, environment } = ctx.data;
+    if (uid !== undefined) {
+        assert(username === undefined && typeof uid === 'string' && /^[1-9]\d{7}$/.test(uid), '请输入 8 位数字 UID');
+    } else {
+        assert(typeof username === 'string' && username, '用户名不能为空');
+    }
     assert(typeof password === 'string' && password, '密码不能为空');
 
-    const user = await User.findOne({ username });
+    const user = await User.findOne(uid === undefined ? { username } : { uid });
     if (!user) {
         throw new AssertionError({ message: '该用户不存在' });
     }
@@ -366,6 +373,7 @@ export async function login(
 
     return {
         _id: user._id,
+        uid: user.uid,
         avatar: user.avatar,
         username: user.username,
         tag: user.tag,
@@ -405,6 +413,7 @@ export async function loginByToken(
         { _id: payload.user },
         {
             _id: 1,
+            uid: 1,
             avatar: 1,
             username: 1,
             tag: 1,
@@ -460,6 +469,7 @@ export async function loginByToken(
 
     return {
         _id: user._id,
+        uid: user.uid,
         avatar: user.avatar,
         username: user.username,
         tag: user.tag,

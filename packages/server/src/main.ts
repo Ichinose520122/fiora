@@ -2,6 +2,7 @@ import config from '@fiora/config/server';
 import getRandomAvatar from '@fiora/utils/getRandomAvatar';
 import { doctor } from '@fiora/bin/scripts/doctor';
 import logger from '@fiora/utils/logger';
+import { backfillAccountUids } from '@fiora/database/mongoose/accountUid';
 import initMongoDB from '@fiora/database/mongoose/initMongoDB';
 import Socket from '@fiora/database/mongoose/models/socket';
 import Group, { GroupDocument } from '@fiora/database/mongoose/models/group';
@@ -16,6 +17,7 @@ const DEFAULT_GROUP_NAME = '休息室';
     }
 
     await initMongoDB();
+    await backfillAccountUids();
 
     // 判断默认群是否存在, 不存在就创建一个
     const group = await Group.findOne({ isDefault: true });

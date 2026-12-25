@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import chalk from 'chalk';
 
 import initMongoDB from '@fiora/database/mongoose/initMongoDB';
+import { createAccount } from '@fiora/database/mongoose/accountUid';
 import User, { UserDocument } from '../../database/mongoose/models/user';
 import Group from '../../database/mongoose/models/group';
 
@@ -41,7 +42,7 @@ export async function register(username: string, password: string) {
 
     let newUser = null;
     try {
-        newUser = await User.create({
+        newUser = await createAccount({
             username,
             salt,
             password: hash,
@@ -68,7 +69,7 @@ export async function register(username: string, password: string) {
     }
     await defaultGroup.save();
 
-    console.log(chalk.green(`Successfully created user [${username}]`));
+    console.log(chalk.green(`Successfully created user [${username}] UID ${newUser.uid}`));
 }
 
 async function run() {

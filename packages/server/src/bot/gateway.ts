@@ -191,6 +191,7 @@ export function installBotGateway(httpServer: http.Server, io: any) {
                 scope: {
                     allowedGroupIds: [...auth.settings.allowedGroupIds],
                     allowPrivate: auth.settings.allowPrivate,
+                    allowProfile: !!auth.settings.allowProfile,
                 },
             }));
         } catch {
@@ -222,7 +223,7 @@ export function installBotGateway(httpServer: http.Server, io: any) {
                     }
                     _invalidateUserOnlineStatusCache(session.userId);
                     _invalidateGroupOnlineMembersCache();
-                    ws.send(JSON.stringify({ type: 'pong', time: Date.now() }));
+                    ws.send(JSON.stringify({ type: 'pong', time: Date.now(), allowProfile: !!current.settings.allowProfile, allowPrivate: current.settings.allowPrivate }));
                 } catch (error) {
                     logger.warn('[BotGateway]', 'Bot heartbeat validation failed:', (error as Error).message);
                     ws.close(1008, 'Bot authentication or presence check failed');
